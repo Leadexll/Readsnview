@@ -1,0 +1,373 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:receive_sharing_intent/receive_sharing_intent.dart';
+
+import '../../core/theme/app_theme.dart';
+import '../../data/book_repository.dart';
+import '../../models/book.dart';
+import '../reader/reader_screen.dart';
+
+class LibraryScreen extends StatefulWidget {
+  const LibraryScreen({super.key});
+
+  @override
+  State<LibraryScreen> createState() => _LibraryScreenState();
+}
+
+class _LibraryScreenState extends State<LibraryScreen> {
+  @override
+  void initState() {
+    super.initState();
+    _initShareIntent();
+  }
+
+  void _initShareIntent() {
+    // Handle "Open with / Share to" when the app is launched cold.
+    ReceiveSharingIntent.instance.getInitialMedia().then((items) {
+      if (items.isNotEmpty) _importShared(items);
+      ReceiveSharingIntent.instance.reset();
+    });
+    // Handle when the app is already running.
+    ReceiveSharingIntent.instance.getMediaStream().listen((items) {
+      if (items.isNotEmpty) _importShared(items);
+      ReceiveSharingIntent.instance.reset();
+    });
+  }
+
+  Future<void> _importShared(List<SharedMediaFile> items) async {
+    final repo = context.read<BookRepository>();
+    for (final item in items) {
+      final path = item.path;
+      if (path.toLowerCase().endsWith('.pdf')) {
+        final book = await repo.addBook(path);
+        if (mounted) _openBook(book);
+        return;
+      }
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Only PDF files are supported right now.')),
+      );
+    }
+  }
+
+  Future<void> _importFile() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['pdf'],
+    );
+    if (result == null || result.files.single.path == null) return;
+    final path = result.files.single.path!;
+    if (!mounted) return;
+    final book = await context.read<BookRepository>().addBook(path);
+    if (mounted) _openBook(book);
+  }
+
+  void _openBook(Book book) {
+    final repo = context.read<BookRepository>();
+    if (!repo.fileExists(book)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('File not found. It may have been moved.'),
+          action: SnackBarAction(
+            label: 'Remove',
+            onPressed: () => repo.removeBook(book.id),
+          ),
+        ),
+      );
+      return;
+    }
+    repo.markOpened(book.id);
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => ReaderScreen(book: book)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = context.watch<BookRepository>();
+    final books = repo.books;
+    final continueBook = repo.continueReading;
+    final theme = context.watch<ThemeController>();
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('ReadAloud'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.color_lens_outlined),
+            tooltip: 'Theme',
+            onPressed: () => _showThemeSheet(context, theme),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _importFile,
+        icon: const Icon(Icons.add),
+        label: const Text('Import'),
+      ),
+      body: books.isEmpty
+          ? _EmptyState(onImport: _importFile)
+          : CustomScrollView(
+              slivers: [
+                if (continueBook != null)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                          Spacing.md, Spacing.md, Spacing.md, 0),
+                      child: _ContinueReadingCard(
+                        book: continueBook,
+                        onTap: () => _openBook(continueBook),
+                      ),
+                    ),
+                  ),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(
+                      Spacing.md, Spacing.lg, Spacing.md, 100),
+                  sliver: SliverGrid(
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      mainAxisSpacing: Spacing.md,
+                      crossAxisSpacing: Spacing.md,
+                      childAspectRatio: 0.68,
+                    ),
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) {
+                        final book = books[index];
+                        return _BookCard(
+                          book: book,
+                          onTap: () => _openBook(book),
+                          onLongPress: () => _showBookMenu(context, book),
+                        );
+                      },
+                      childCount: books.length,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+
+  void _showThemeSheet(BuildContext context, ThemeController theme) {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(Spacing.lg),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Reading theme',
+                    style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: Spacing.md),
+                ...AppThemeMode.values.map((mode) {
+                  final label = switch (mode) {
+                    AppThemeMode.light => 'Light',
+                    AppThemeMode.dark => 'Dark',
+                    AppThemeMode.sepia => 'Sepia',
+                    AppThemeMode.trueBlack => 'True black',
+                  };
+                  return RadioListTile<AppThemeMode>(
+                    value: mode,
+                    groupValue: theme.mode,
+                    title: Text(label),
+                    onChanged: (v) {
+                      if (v != null) theme.setMode(v);
+                      Navigator.pop(context);
+                    },
+                  );
+                }),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showBookMenu(BuildContext context, Book book) {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (context) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.delete_outline),
+                title: const Text('Remove from library'),
+                onTap: () {
+                  context.read<BookRepository>().removeBook(book.id);
+                  Navigator.pop(context);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.info_outline),
+                title: Text(book.path,
+                    style: Theme.of(context).textTheme.bodyMedium),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({required this.onImport});
+  final VoidCallback onImport;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(Spacing.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.menu_book_outlined,
+                size: 96, color: Theme.of(context).colorScheme.primary),
+            const SizedBox(height: Spacing.lg),
+            Text('Your library is empty',
+                style: Theme.of(context).textTheme.headlineMedium,
+                textAlign: TextAlign.center),
+            const SizedBox(height: Spacing.sm),
+            Text(
+              'Import a PDF to start reading aloud with word-by-word highlighting.',
+              style: Theme.of(context).textTheme.bodyLarge,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: Spacing.lg),
+            FilledButton.icon(
+              onPressed: onImport,
+              icon: const Icon(Icons.add),
+              label: const Text('Import a PDF'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ContinueReadingCard extends StatelessWidget {
+  const _ContinueReadingCard({required this.book, required this.onTap});
+  final Book book;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      color: scheme.primaryContainer,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(Spacing.md),
+          child: Row(
+            children: [
+              Icon(Icons.play_circle_filled,
+                  size: 48, color: scheme.onPrimaryContainer),
+              const SizedBox(width: Spacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Continue reading',
+                        style: Theme.of(context)
+                            .textTheme
+                            .labelLarge
+                            ?.copyWith(color: scheme.onPrimaryContainer)),
+                    const SizedBox(height: Spacing.xs),
+                    Text(
+                      book.title,
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleMedium
+                          ?.copyWith(color: scheme.onPrimaryContainer),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: Spacing.sm),
+                    LinearProgressIndicator(
+                      value: book.progress,
+                      backgroundColor:
+                          scheme.onPrimaryContainer.withOpacity(0.2),
+                      color: scheme.onPrimaryContainer,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BookCard extends StatelessWidget {
+  const _BookCard(
+      {required this.book, required this.onTap, required this.onLongPress});
+  final Book book;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Container(
+                color: scheme.surfaceContainerHighest,
+                child:
+                    book.coverPath != null && File(book.coverPath!).existsSync()
+                        ? Image.file(File(book.coverPath!), fit: BoxFit.cover)
+                        : Center(
+                            child: Icon(Icons.picture_as_pdf_outlined,
+                                size: 56, color: scheme.primary),
+                          ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(Spacing.sm),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    book.title,
+                    style: Theme.of(context).textTheme.titleMedium,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: Spacing.xs),
+                  LinearProgressIndicator(value: book.progress),
+                  const SizedBox(height: Spacing.xs),
+                  Text(
+                    '${(book.progress * 100).round()}%',
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
