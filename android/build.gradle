@@ -13,6 +13,19 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+// Some plugins pin an old compileSdk (e.g. file_picker uses 34, audio_service
+// uses 33) while their transitive AndroidX/Flutter dependencies require a
+// newer SDK. Normalize every Android module to the app's compileSdk so the
+// AAR metadata check passes.
+subprojects {
+    afterEvaluate { project ->
+        def androidExt = project.extensions.findByName("android")
+        if (androidExt != null) {
+            androidExt.compileSdk = 37
+        }
+    }
+}
+
 tasks.register("clean", Delete) {
     delete rootProject.buildDir
 }
