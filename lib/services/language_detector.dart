@@ -52,15 +52,15 @@ class LanguageDetector {
     }
     if (total == 0) return null;
 
-    String? dominant;
+    var dominant = '';
     var dominantCount = 0;
-    counts.forEach((script, count) {
-      if (count > dominantCount) {
-        dominant = script;
-        dominantCount = count;
+    for (final entry in counts.entries) {
+      if (entry.value > dominantCount) {
+        dominant = entry.key;
+        dominantCount = entry.value;
       }
-    });
-    if (dominant == null) return null;
+    }
+    if (dominant.isEmpty) return null;
 
     // Han characters can mean Chinese or Japanese. Kana nudges it to Japanese.
     if (dominant == 'Han' || dominant == 'Kana') {
@@ -243,8 +243,8 @@ class LanguageDetector {
         .replaceAll('।', ' ')
         .replaceAll('॥', ' ')
         .replaceAll('ऽ', ' ');
-    final tokens = RegExp('[^\u0900-\u097F]+')
-        .split(cleaned)
+    final tokens = cleaned
+        .split(RegExp('[^\u0900-\u097F]+'))
         .where((token) => token.isNotEmpty)
         .toList();
     int score(Set<String> words) {
