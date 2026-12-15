@@ -9,21 +9,23 @@ rootProject.buildDir = "../build"
 subprojects {
     project.buildDir = "${rootProject.buildDir}/${project.name}"
 }
-subprojects {
-    project.evaluationDependsOn(":app")
-}
 
 // Some plugins pin an old compileSdk (e.g. file_picker uses 34, audio_service
-// uses 33) while their transitive AndroidX/Flutter dependencies require a
-// newer SDK. Normalize every Android module to the app's compileSdk so the
-// AAR metadata check passes.
-subprojects {
-    afterEvaluate { project ->
+// uses 33) while their transitive AndroidX/Flutter dependencies require a newer
+// SDK. Normalize every Android module to the app's compileSdk so the AAR
+// metadata check passes. Registered before evaluationDependsOn below so it is
+// never added to an already-evaluated project.
+subprojects { project ->
+    project.afterEvaluate {
         def androidExt = project.extensions.findByName("android")
         if (androidExt != null) {
             androidExt.compileSdk = 37
         }
     }
+}
+
+subprojects {
+    project.evaluationDependsOn(":app")
 }
 
 tasks.register("clean", Delete) {
