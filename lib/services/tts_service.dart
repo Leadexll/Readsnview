@@ -198,16 +198,19 @@ class TtsService extends ChangeNotifier {
 
   void _onTtsProgress(int start, int end, String word) {
     if (_state != TtsState.playing) return;
-    for (final o in _chunkWordOffsets) {
-      if (start >= o.start && start < o.end + 2) {
-        _setCurrentWord(o.wordIndex);
-        return;
-      }
-    }
-    // Fallback: match by nearest start.
+    // Pick the word whose character range is closest to the reported start.
+    // A permissive upper bound (e.g. end + 2) wrongly matched the previous
+    // word, because consecutive words are separated by a single space.
     _WordOffset? best;
+    var bestDistance = 1 << 30;
     for (final o in _chunkWordOffsets) {
-      if (o.start <= start) best = o;
+      final distance = start < o.start
+          ? o.start - start
+          : (start > o.end ? start - o.end : 0);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = o;
+      }
     }
     if (best != null) _setCurrentWord(best.wordIndex);
   }

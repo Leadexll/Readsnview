@@ -26,6 +26,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
   bool _loadingText = true;
   String? _textError;
   bool _noTextLayer = false;
+  int? _shownPage;
 
   @override
   void initState() {
@@ -142,21 +143,15 @@ class _ReaderScreenState extends State<ReaderScreen> {
     final word = _reader.currentWord;
     if (word == null) return;
     if (!_pdfController.isReady) return;
+    // Keep the page still: only switch to another page, never pan or zoom
+    // within a page. Panning/zooming is disabled on the viewer.
+    if (_shownPage == word.pageNumber) return;
     try {
-      // Inflate a bit so the word isn't at the very edge.
-      final margin = word.bounds.height * 4;
-      // word.bounds stores raw PDF coords as Rect(left, pdfBottom, right, pdfTop).
-      final target = PdfRect(
-        word.bounds.left - margin,
-        word.bounds.bottom + margin,
-        word.bounds.right + margin,
-        word.bounds.top - margin,
-      );
-      _pdfController.goToRectInsidePage(
+      _pdfController.goToPage(
         pageNumber: word.pageNumber,
-        rect: target,
-        duration: const Duration(milliseconds: 250),
+        duration: Duration.zero,
       );
+      _shownPage = word.pageNumber;
     } catch (_) {
       // Best-effort; page may not be laid out yet.
     }
@@ -249,9 +244,14 @@ class _ReaderScreenState extends State<ReaderScreen> {
               controller: _pdfController,
               params: PdfViewerParams(
                 backgroundColor: _readerBackground(themeMode),
-                sizeDelegateProvider: const PdfViewerSizeDelegateProviderLegacy(
-                  minScale: 0.5,
-                  maxScale: 5.0,
+                // Keep the PDF stationary: no dragging, no pinch-zoom.
+                panEnabled: false,
+                scaleEnabled: false,
+                // Show the whole page and keep it that way (fit page), so the
+                // document is fully visible without panning.
+                sizeDelegateProvider: PdfViewerSizeDelegateProviderLegacy(
+                  calculateInitialZoom:
+                      (document, controller, fitZoom, coverZoom) => fitZoom,
                 ),
                 onViewerReady: (document, controller) async {
                   await _onDocumentLoaded(document);
