@@ -13,7 +13,7 @@ dependencies:
   # PDF rendering + text extraction
   pdfrx: 1.0.100
   # Text-to-speech
-  flutter_tts: ^4.2.0
+  flutter_tts: ^4.2.5
   # Background audio / media notification
   audio_service: ^0.18.15
   # Local database
