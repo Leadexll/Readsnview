@@ -1,13 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/l10n.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/book_repository.dart';
 import '../../models/book.dart';
 import '../../models/word_token.dart';
+import '../../services/language_detector.dart';
 import '../../services/pdf_word_service.dart';
+import '../../services/settings_controller.dart';
+import '../../services/tts_catalog.dart';
+import '../../services/tts_catalog_service.dart';
 import '../../services/tts_service.dart';
+import '../voices/voice_install_sheet.dart';
+import '../voices/voice_picker_sheet.dart';
 import 'reader_controller.dart';
 import 'reader_controls.dart';
 
@@ -19,7 +28,8 @@ class ReaderScreen extends StatefulWidget {
   State<ReaderScreen> createState() => _ReaderScreenState();
 }
 
-class _ReaderScreenState extends State<ReaderScreen> {
+class _ReaderScreenState extends State<ReaderScreen>
+    with WidgetsBindingObserver {
   final PdfViewerController _pdfController = PdfViewerController();
   late final ReaderController _reader;
   bool _showControls = true;
@@ -27,19 +37,31 @@ class _ReaderScreenState extends State<ReaderScreen> {
   String? _textError;
   bool _noTextLayer = false;
   int? _shownPage;
+  DetectedLanguage? _detectedLanguage;
+  bool _voiceStateReady = false;
+  String? _appliedVoiceKey;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _reader = ReaderController(book: widget.book);
     _reader.addListener(_onReaderChanged);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _reader.removeListener(_onReaderChanged);
     _reader.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _reader.words.isNotEmpty) {
+      unawaited(_detectAndApplyVoice(refresh: true));
+    }
   }
 
   void _onReaderChanged() {
@@ -87,12 +109,13 @@ class _ReaderScreenState extends State<ReaderScreen> {
         // Jump to last position.
         WidgetsBinding.instance
             .addPostFrameCallback((_) => _scrollToCurrentWord());
+        unawaited(_detectAndApplyVoice(refresh: true));
       }
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _loadingText = false;
-        _textError = 'Could not read text from this PDF: $e';
+        _textError = '$e';
       });
     }
   }
@@ -137,6 +160,100 @@ class _ReaderScreenState extends State<ReaderScreen> {
           lastWordIndex: index,
           totalWords: _reader.words.length,
         );
+  }
+
+  String _languageSample(List<WordToken> words) {
+    const limit = 1500;
+    final count = words.length;
+    final indices = <int>{};
+    if (count <= limit) {
+      for (var i = 0; i < count; i++) {
+        indices.add(i);
+      }
+    } else {
+      for (var i = 0; i < limit; i++) {
+        indices.add((i * (count - 1) / (limit - 1)).round());
+      }
+    }
+    return indices.map((index) => words[index].text).join(' ');
+  }
+
+  String _voiceSignature(TtsLanguage language, VoiceChoice? choice) {
+    if (choice != null && choice.auto) {
+      return 'auto:${language.code}:${language.defaultLocale}';
+    }
+    if (choice != null && !choice.auto) {
+      final name = choice.voice['name'] ?? '';
+      final locale = choice.voice['locale'] ?? choice.locale;
+      return 'voice:${language.code}:$locale:$name';
+    }
+    final preferred = language.preferredVoice;
+    if (preferred != null) {
+      return 'preferred:${language.code}:${preferred.locale}:${preferred.name}';
+    }
+    return 'preferred:${language.code}:${language.defaultLocale}';
+  }
+
+  Future<void> _detectAndApplyVoice({bool refresh = false}) async {
+    final words = _reader.words;
+    if (words.isEmpty) return;
+    final detected = LanguageDetector.detect(_languageSample(words));
+    if (!mounted) return;
+
+    final catalogService = context.read<TtsCatalogService>();
+    final tts = context.read<TtsService>();
+    final settings = context.read<SettingsController>();
+
+    if (detected?.code != _detectedLanguage?.code) {
+      _detectedLanguage = detected;
+      _appliedVoiceKey = null;
+      _voiceStateReady = false;
+    }
+
+    if (refresh) {
+      await catalogService.refresh();
+    } else {
+      await catalogService.ensureCatalog();
+    }
+    if (!mounted) return;
+    if (catalogService.error != null &&
+        catalogService.catalog.languages.isEmpty) {
+      setState(() => _voiceStateReady = false);
+      return;
+    }
+
+    final code = detected?.code;
+    if (code != null) {
+      final language = catalogService.catalog.languageForCode(code);
+      if (language != null && language.installed) {
+        final choice = settings.choiceFor(code);
+        final signature = _voiceSignature(language, choice);
+        if (_appliedVoiceKey != signature) {
+          if (choice != null && !choice.auto && choice.voice.isNotEmpty) {
+            await tts.setVoice(choice.voice);
+          } else if (choice != null && choice.auto) {
+            await tts.setLanguage(language.defaultLocale);
+          } else {
+            final preferred = language.preferredVoice;
+            if (preferred != null) {
+              await tts.setVoice(preferred.toSetVoiceMap());
+            } else {
+              await tts.setLanguage(language.defaultLocale);
+            }
+          }
+          if (!mounted) return;
+          _appliedVoiceKey = signature;
+          await settings.addRecentLanguage(code);
+        }
+      } else {
+        _appliedVoiceKey = null;
+      }
+    } else {
+      _appliedVoiceKey = null;
+    }
+
+    if (!mounted) return;
+    setState(() => _voiceStateReady = true);
   }
 
   void _scrollToCurrentWord() {
@@ -217,6 +334,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
   Widget build(BuildContext context) {
     final tts = context.watch<TtsService>();
     final themeMode = context.watch<ThemeController>().mode;
+    final l10n = context.l10n;
+    final settings = context.watch<SettingsController>();
+    final catalogService = context.watch<TtsCatalogService>();
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -228,7 +348,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                 if (_reader.currentWord != null)
                   IconButton(
                     icon: const Icon(Icons.my_location),
-                    tooltip: 'Jump to current word',
+                    tooltip: l10n.jumpToCurrentWord,
                     onPressed: _scrollToCurrentWord,
                   ),
               ],
@@ -272,8 +392,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
               right: 0,
               child: LinearProgressIndicator(),
             ),
-          if (_noTextLayer) _buildNoTextLayerBanner(context),
-          if (_textError != null) _buildErrorBanner(context, _textError!),
+          _buildTopBanners(context, settings, catalogService.catalog),
         ],
       ),
       bottomNavigationBar: _showControls
@@ -285,7 +404,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
               onNext: () => tts.nextSentence(),
               onPrevious: () => tts.previousSentence(),
               onSpeedChanged: (v) => tts.setSpeed(v),
-              onVoicePick: () => _pickVoice(context, tts),
+              onVoicePick: () => _pickVoice(context),
             )
           : null,
     );
@@ -359,29 +478,49 @@ class _ReaderScreenState extends State<ReaderScreen> {
     return Rect.fromLTRB(left, top, right, bottom);
   }
 
-  Widget _buildNoTextLayerBanner(BuildContext context) {
+  Widget _buildTopBanners(
+    BuildContext context,
+    SettingsController settings,
+    TtsCatalog catalog,
+  ) {
+    final banners = <Widget>[];
+    if (_noTextLayer) {
+      banners.add(
+        _buildMessageBanner(
+          context,
+          context.l10n.noTextLayerBanner,
+          icon: Icons.info_outline,
+        ),
+      );
+    }
+    if (_textError != null) {
+      banners.add(
+        _buildMessageBanner(
+          context,
+          context.l10n.errorReadingPdf(_textError!),
+          icon: Icons.error_outline,
+        ),
+      );
+    }
+    final voiceBanner = _buildVoiceMissingBanner(context, settings, catalog);
+    if (voiceBanner != null) banners.add(voiceBanner);
+    if (banners.isEmpty) return const SizedBox.shrink();
     return Positioned(
-      left: Spacing.md,
-      right: Spacing.md,
-      top: Spacing.md,
-      child: Material(
-        elevation: 2,
-        borderRadius: BorderRadius.circular(12),
-        color: Theme.of(context).colorScheme.errorContainer,
+      top: 0,
+      left: 0,
+      right: 0,
+      child: SafeArea(
+        bottom: false,
         child: Padding(
           padding: const EdgeInsets.all(Spacing.md),
-          child: Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(Icons.info_outline,
-                  color: Theme.of(context).colorScheme.onErrorContainer),
-              const SizedBox(width: Spacing.sm),
-              Expanded(
-                child: Text(
-                  'This PDF has no selectable text layer (it may be scanned). OCR comes in stage 3.',
-                  style: TextStyle(
-                      color: Theme.of(context).colorScheme.onErrorContainer),
-                ),
-              ),
+              for (var i = 0; i < banners.length; i++) ...[
+                if (i > 0) const SizedBox(height: Spacing.sm),
+                banners[i],
+              ],
             ],
           ),
         ),
@@ -389,20 +528,107 @@ class _ReaderScreenState extends State<ReaderScreen> {
     );
   }
 
-  Widget _buildErrorBanner(BuildContext context, String message) {
-    return Positioned(
-      left: Spacing.md,
-      right: Spacing.md,
-      top: Spacing.md,
-      child: Material(
-        elevation: 2,
-        borderRadius: BorderRadius.circular(12),
-        color: Theme.of(context).colorScheme.errorContainer,
-        child: Padding(
-          padding: const EdgeInsets.all(Spacing.md),
-          child: Text(message,
-              style: TextStyle(
-                  color: Theme.of(context).colorScheme.onErrorContainer)),
+  Widget _buildMessageBanner(
+    BuildContext context,
+    String message, {
+    IconData? icon,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      elevation: 2,
+      borderRadius: BorderRadius.circular(12),
+      color: scheme.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(Spacing.md),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 20, color: scheme.onErrorContainer),
+              const SizedBox(width: Spacing.sm),
+            ],
+            Expanded(
+              child: Text(
+                message,
+                style: TextStyle(color: scheme.onErrorContainer),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget? _buildVoiceMissingBanner(
+    BuildContext context,
+    SettingsController settings,
+    TtsCatalog catalog,
+  ) {
+    if (!_voiceStateReady) return null;
+    final detected = _detectedLanguage;
+    if (detected == null) return null;
+    final language = catalog.languageForCode(detected.code);
+    if (language != null && language.installed) return null;
+    if (settings.isVoiceBannerDismissed(detected.code)) return null;
+
+    final l10n = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    final displayName = language?.displayName ?? detected.displayName;
+    return Material(
+      elevation: 2,
+      borderRadius: BorderRadius.circular(12),
+      color: scheme.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+            Spacing.md, Spacing.md, Spacing.xs, Spacing.md),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.record_voice_over_outlined,
+              color: scheme.onSecondaryContainer,
+            ),
+            const SizedBox(width: Spacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.readerVoiceMissingBanner(displayName),
+                    style: TextStyle(color: scheme.onSecondaryContainer),
+                  ),
+                  const SizedBox(height: Spacing.sm),
+                  Wrap(
+                    spacing: Spacing.sm,
+                    runSpacing: Spacing.xs,
+                    children: [
+                      FilledButton.tonalIcon(
+                        onPressed: () => showVoiceInstallSheet(
+                          context,
+                          languageName: displayName,
+                        ),
+                        icon: const Icon(Icons.download_outlined),
+                        label: Text(l10n.installVoice),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => _pickVoice(context),
+                        icon: const Icon(Icons.record_voice_over_outlined),
+                        label: Text(l10n.chooseVoiceAction),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: l10n.close,
+              color: scheme.onSecondaryContainer,
+              onPressed: () {
+                unawaited(settings.dismissVoiceBanner(detected.code));
+              },
+            ),
+          ],
         ),
       ),
     );
@@ -411,8 +637,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
   Future<void> _onPlayPause(TtsService tts) async {
     if (_reader.words.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('No readable text found in this document.')),
+        SnackBar(content: Text(context.l10n.noReadableText)),
       );
       return;
     }
@@ -435,56 +660,13 @@ class _ReaderScreenState extends State<ReaderScreen> {
     }
   }
 
-  Future<void> _pickVoice(BuildContext context, TtsService tts) async {
-    final voices = await tts.getVoices();
-    if (!mounted) return;
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (context) {
-        return DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.6,
-          minChildSize: 0.3,
-          maxChildSize: 0.9,
-          builder: (context, scrollController) {
-            return Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(Spacing.md),
-                  child: Text('Choose a voice',
-                      style: Theme.of(context).textTheme.titleLarge),
-                ),
-                Expanded(
-                  child: voices.isEmpty
-                      ? const Center(
-                          child: Text('No voices reported by the system.'))
-                      : ListView.builder(
-                          controller: scrollController,
-                          itemCount: voices.length,
-                          itemBuilder: (context, index) {
-                            final v = Map<String, String>.from(
-                                (voices[index] as Map)
-                                    .map((k, val) => MapEntry('$k', '$val')));
-                            final name = v['name'] ?? 'Voice ${index + 1}';
-                            final locale = v['locale'] ?? '';
-                            return ListTile(
-                              title: Text(name),
-                              subtitle: Text(locale),
-                              onTap: () {
-                                tts.setVoice(v);
-                                Navigator.pop(context);
-                              },
-                            );
-                          },
-                        ),
-                ),
-              ],
-            );
-          },
-        );
-      },
+  Future<void> _pickVoice(BuildContext context) async {
+    await showVoicePicker(
+      context,
+      initialLanguageCode: _detectedLanguage?.code,
     );
+    if (!mounted) return;
+    await _detectAndApplyVoice(refresh: true);
   }
 }
 

@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 
+import '../../core/l10n.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/book_repository.dart';
 import '../../models/book.dart';
 import '../reader/reader_screen.dart';
+import '../settings/settings_screen.dart';
 
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key});
@@ -49,8 +51,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Only PDF files are supported right now.')),
+        SnackBar(content: Text(context.l10n.onlyPdfSupported)),
       );
     }
   }
@@ -70,11 +71,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
   void _openBook(Book book) {
     final repo = context.read<BookRepository>();
     if (!repo.fileExists(book)) {
+      final l10n = context.l10n;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('File not found. It may have been moved.'),
+          content: Text(l10n.fileNotFound),
           action: SnackBarAction(
-            label: 'Remove',
+            label: l10n.remove,
             onPressed: () => repo.removeBook(book.id),
           ),
         ),
@@ -93,22 +95,34 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final books = repo.books;
     final continueBook = repo.continueReading;
     final theme = context.watch<ThemeController>();
+    final l10n = context.l10n;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('ReadAloud'),
+        title: Text(l10n.appTitle),
         actions: [
           IconButton(
             icon: const Icon(Icons.color_lens_outlined),
-            tooltip: 'Theme',
+            tooltip: l10n.themeTooltip,
             onPressed: () => _showThemeSheet(context, theme),
+          ),
+          IconButton(
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: l10n.settingsTooltip,
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const SettingsScreen(),
+                ),
+              );
+            },
           ),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _importFile,
         icon: const Icon(Icons.add),
-        label: const Text('Import'),
+        label: Text(l10n.importButton),
       ),
       body: books.isEmpty
           ? _EmptyState(onImport: _importFile)
@@ -165,22 +179,27 @@ class _LibraryScreenState extends State<LibraryScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Reading theme',
+                Text(context.l10n.readingTheme,
                     style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: Spacing.md),
                 ...AppThemeMode.values.map((mode) {
+                  final l10n = context.l10n;
                   final label = switch (mode) {
-                    AppThemeMode.light => 'Light',
-                    AppThemeMode.dark => 'Dark',
-                    AppThemeMode.sepia => 'Sepia',
-                    AppThemeMode.trueBlack => 'True black',
+                    AppThemeMode.light => l10n.themeLight,
+                    AppThemeMode.dark => l10n.themeDark,
+                    AppThemeMode.sepia => l10n.themeSepia,
+                    AppThemeMode.trueBlack => l10n.themeTrueBlack,
                   };
-                  return RadioListTile<AppThemeMode>(
-                    value: mode,
-                    groupValue: theme.mode,
+                  final selected = theme.mode == mode;
+                  return ListTile(
                     title: Text(label),
-                    onChanged: (v) {
-                      if (v != null) theme.setMode(v);
+                    selected: selected,
+                    trailing: selected
+                        ? Icon(Icons.check,
+                            color: Theme.of(context).colorScheme.primary)
+                        : null,
+                    onTap: () {
+                      theme.setMode(mode);
                       Navigator.pop(context);
                     },
                   );
@@ -203,7 +222,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             children: [
               ListTile(
                 leading: const Icon(Icons.delete_outline),
-                title: const Text('Remove from library'),
+                title: Text(context.l10n.removeFromLibrary),
                 onTap: () {
                   context.read<BookRepository>().removeBook(book.id);
                   Navigator.pop(context);
@@ -228,6 +247,7 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(Spacing.xl),
@@ -237,12 +257,12 @@ class _EmptyState extends StatelessWidget {
             Icon(Icons.menu_book_outlined,
                 size: 96, color: Theme.of(context).colorScheme.primary),
             const SizedBox(height: Spacing.lg),
-            Text('Your library is empty',
+            Text(l10n.libraryEmptyTitle,
                 style: Theme.of(context).textTheme.headlineMedium,
                 textAlign: TextAlign.center),
             const SizedBox(height: Spacing.sm),
             Text(
-              'Import a PDF to start reading aloud with word-by-word highlighting.',
+              l10n.libraryEmptyBody,
               style: Theme.of(context).textTheme.bodyLarge,
               textAlign: TextAlign.center,
             ),
@@ -250,7 +270,7 @@ class _EmptyState extends StatelessWidget {
             FilledButton.icon(
               onPressed: onImport,
               icon: const Icon(Icons.add),
-              label: const Text('Import a PDF'),
+              label: Text(l10n.importPdf),
             ),
           ],
         ),
@@ -282,7 +302,7 @@ class _ContinueReadingCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Continue reading',
+                    Text(context.l10n.continueReading,
                         style: Theme.of(context)
                             .textTheme
                             .labelLarge

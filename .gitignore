@@ -3,6 +3,7 @@
 .packages
 .pub/
 build/
+/lib/l10n/gen/
 .flutter-plugins
 .flutter-plugins-dependencies
 .idea/

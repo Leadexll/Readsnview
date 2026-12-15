@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/l10n.dart';
 import '../../core/theme/app_theme.dart';
 import '../../services/tts_service.dart';
 
@@ -29,6 +30,8 @@ class ReaderControls extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final playing = tts.state == TtsState.playing;
+    final l10n = context.l10n;
+    final speedText = l10n.speedValue('${tts.speed.toStringAsFixed(1)}x');
 
     return SafeArea(
       top: false,
@@ -47,7 +50,7 @@ class ReaderControls extends StatelessWidget {
                   IconButton(
                     iconSize: 32,
                     icon: const Icon(Icons.skip_previous),
-                    tooltip: 'Previous sentence',
+                    tooltip: l10n.previousSentence,
                     onPressed: hasWords ? onPrevious : null,
                   ),
                   SizedBox(
@@ -68,13 +71,13 @@ class ReaderControls extends StatelessWidget {
                   IconButton(
                     iconSize: 32,
                     icon: const Icon(Icons.skip_next),
-                    tooltip: 'Next sentence',
+                    tooltip: l10n.nextSentence,
                     onPressed: hasWords ? onNext : null,
                   ),
                   IconButton(
                     iconSize: 28,
                     icon: const Icon(Icons.stop),
-                    tooltip: 'Stop',
+                    tooltip: l10n.stop,
                     onPressed: hasWords ? onStop : null,
                   ),
                 ],
@@ -89,23 +92,23 @@ class ReaderControls extends StatelessWidget {
                       min: 0.5,
                       max: 2.0,
                       divisions: 6,
-                      label: '${tts.speed.toStringAsFixed(1)}x',
+                      label: speedText,
                       onChanged: hasWords ? onSpeedChanged : null,
                     ),
                   ),
                   SizedBox(
                     width: 48,
-                    child: Text('${tts.speed.toStringAsFixed(1)}x',
+                    child: Text(speedText,
                         style: Theme.of(context).textTheme.labelMedium),
                   ),
                   IconButton(
                     icon: const Icon(Icons.record_voice_over),
-                    tooltip: 'Voice',
+                    tooltip: l10n.voiceTooltip,
                     onPressed: hasWords ? onVoicePick : null,
                   ),
                   IconButton(
                     icon: const Icon(Icons.tune),
-                    tooltip: 'More settings',
+                    tooltip: l10n.moreSettings,
                     onPressed:
                         hasWords ? () => _showSettingsSheet(context) : null,
                   ),
@@ -122,6 +125,8 @@ class ReaderControls extends StatelessWidget {
     showModalBottomSheet<void>(
       context: context,
       builder: (context) {
+        final l10n = context.l10n;
+        final speedText = '${tts.speed.toStringAsFixed(1)}x';
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(Spacing.lg),
@@ -129,16 +134,16 @@ class ReaderControls extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Playback settings',
+                Text(l10n.playbackSettings,
                     style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: Spacing.md),
-                Text('Speed: ${tts.speed.toStringAsFixed(1)}x'),
+                Text(l10n.speedLabel(speedText)),
                 Slider(
                   value: tts.speed,
                   min: 0.5,
                   max: 2.0,
                   divisions: 15,
-                  label: '${tts.speed.toStringAsFixed(1)}x',
+                  label: speedText,
                   onChanged: (v) {
                     onSpeedChanged(v);
                   },
@@ -150,7 +155,7 @@ class ReaderControls extends StatelessWidget {
                     onVoicePick();
                   },
                   icon: const Icon(Icons.record_voice_over),
-                  label: const Text('Choose voice'),
+                  label: Text(l10n.chooseVoiceTitle),
                 ),
                 const SizedBox(height: Spacing.sm),
               ],

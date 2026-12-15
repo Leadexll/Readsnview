@@ -9,6 +9,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: any
   cupertino_icons: ^1.0.8
   # PDF rendering + text extraction
   pdfrx: 3.7.0
@@ -36,3 +39,4 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  generate: true

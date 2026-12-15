@@ -1,0 +1,145 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/l10n.dart';
+import '../../core/theme/app_theme.dart';
+import '../../services/settings_controller.dart';
+import '../common/system_actions.dart';
+import '../onboarding/welcome_screen.dart';
+import '../voices/voice_install_sheet.dart';
+import '../voices/voice_picker_sheet.dart';
+
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final settings = context.watch<SettingsController>();
+    final scheme = Theme.of(context).colorScheme;
+
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.settingsTitle)),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: Spacing.xl),
+        children: [
+          _SectionHeader(title: l10n.readingSection),
+          ListTile(
+            leading: const Icon(Icons.record_voice_over_outlined),
+            title: Text(l10n.phoneVoicesTile),
+            subtitle: Text(l10n.phoneVoicesSubtitle),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showVoicePicker(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.download_outlined),
+            title: Text(l10n.installVoiceData),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showVoiceInstallSheet(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.settings_voice_outlined),
+            title: Text(l10n.openTtsSettings),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              unawaited(launchSystemIntent(context, SystemIntent.ttsSettings));
+            },
+          ),
+          _SectionHeader(title: l10n.languageSection),
+          _LanguageTile(
+            title: l10n.languageSystem,
+            selected: settings.appLocaleCode.isEmpty,
+            onTap: () {
+              unawaited(settings.setAppLocale(''));
+            },
+          ),
+          _LanguageTile(
+            title: l10n.languageEnglish,
+            selected: settings.appLocaleCode == 'en',
+            onTap: () {
+              unawaited(settings.setAppLocale('en'));
+            },
+          ),
+          _LanguageTile(
+            title: l10n.languageTamil,
+            selected: settings.appLocaleCode == 'ta',
+            onTap: () {
+              unawaited(settings.setAppLocale('ta'));
+            },
+          ),
+          _SectionHeader(title: l10n.helpSection),
+          ListTile(
+            leading: const Icon(Icons.help_outline),
+            title: Text(l10n.helpWelcomeTile),
+            subtitle: Text(l10n.helpWelcomeSubtitle),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const WelcomeScreen(isFirstRun: false),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: Spacing.sm),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Spacing.md),
+            child: Text(
+              l10n.appTitle,
+              style: Theme.of(context)
+                  .textTheme
+                  .labelMedium
+                  ?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          Spacing.md, Spacing.lg, Spacing.md, Spacing.xs),
+      child: Text(
+        title,
+        style: theme.textTheme.labelLarge
+            ?.copyWith(color: theme.colorScheme.primary),
+      ),
+    );
+  }
+}
+
+class _LanguageTile extends StatelessWidget {
+  const _LanguageTile({
+    required this.title,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ListTile(
+      title: Text(title),
+      selected: selected,
+      trailing:
+          selected ? Icon(Icons.check, color: scheme.primary) : null,
+      onTap: onTap,
+    );
+  }
+}

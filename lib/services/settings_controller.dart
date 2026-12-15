@@ -1,0 +1,193 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'language_names.dart';
+
+/// A remembered voice choice for one language.
+class VoiceChoice {
+  const VoiceChoice({
+    required this.auto,
+    required this.voice,
+    required this.locale,
+  });
+
+  const VoiceChoice.auto({this.locale = ''})
+      : auto = true,
+        voice = const <String, String>{};
+
+  final bool auto;
+  final Map<String, String> voice;
+  final String locale;
+
+  Map<String, dynamic> toJson() => {
+        'auto': auto,
+        'voice': voice,
+        'locale': locale,
+      };
+
+  static VoiceChoice? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final auto = raw['auto'] == true;
+    final voiceRaw = raw['voice'];
+    final voice = <String, String>{};
+    if (voiceRaw is Map) {
+      for (final entry in voiceRaw.entries) {
+        voice['${entry.key}'] = '${entry.value}';
+      }
+    }
+    final locale = raw['locale']?.toString() ?? '';
+    if (!auto && (voice['name'] == null || voice['name']!.isEmpty)) {
+      return null;
+    }
+    return VoiceChoice(auto: auto, voice: voice, locale: locale);
+  }
+}
+
+/// Persists user preferences that are unrelated to the book database.
+class SettingsController extends ChangeNotifier {
+  static const String _appLocaleKey = 'app_locale';
+  static const String _onboardingSeenKey = 'onboarding_seen';
+  static const String _recentLanguagesKey = 'recent_languages';
+  static const String _dismissedBannersKey = 'dismissed_voice_banners';
+  static const String _voiceChoicesKey = 'voice_choices';
+  static const int _maxRecentLanguages = 8;
+
+  SharedPreferences? _prefs;
+
+  String _appLocale = '';
+  bool _onboardingSeen = false;
+  final List<String> _recentLanguages = [];
+  final Set<String> _dismissedBanners = {};
+  final Map<String, VoiceChoice> _choices = {};
+
+  Locale? get locale {
+    switch (_appLocale) {
+      case 'en':
+        return const Locale('en');
+      case 'ta':
+        return const Locale('ta');
+      default:
+        return null;
+    }
+  }
+
+  /// `''` means follow the system language.
+  String get appLocaleCode => _appLocale;
+
+  bool get onboardingSeen => _onboardingSeen;
+
+  List<String> get recentLanguages =>
+      List<String>.unmodifiable(_recentLanguages);
+
+  Future<void> init() async {
+    final prefs = await SharedPreferences.getInstance();
+    _prefs = prefs;
+
+    _appLocale = prefs.getString(_appLocaleKey) ?? '';
+    _onboardingSeen = prefs.getBool(_onboardingSeenKey) ?? false;
+    _recentLanguages
+      ..clear()
+      ..addAll(prefs.getStringList(_recentLanguagesKey) ?? const []);
+    _dismissedBanners
+      ..clear()
+      ..addAll(prefs.getStringList(_dismissedBannersKey) ?? const []);
+    _choices.clear();
+
+    final rawChoices = prefs.getString(_voiceChoicesKey);
+    if (rawChoices != null && rawChoices.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawChoices);
+        if (decoded is Map) {
+          for (final entry in decoded.entries) {
+            final choice = VoiceChoice.fromJson(entry.value);
+            if (choice != null) {
+              final code = languageSubtag('${entry.key}');
+              if (code.isNotEmpty) _choices[code] = choice;
+            }
+          }
+        }
+      } catch (_) {
+        // Ignore corrupted preferences and start fresh.
+      }
+    }
+
+    notifyListeners();
+  }
+
+  Future<void> completeOnboarding() async {
+    if (_onboardingSeen) return;
+    _onboardingSeen = true;
+    final prefs = _prefs;
+    if (prefs != null) await prefs.setBool(_onboardingSeenKey, true);
+    notifyListeners();
+  }
+
+  Future<void> setAppLocale(String code) async {
+    final normalized = (code == 'en' || code == 'ta') ? code : '';
+    if (_appLocale == normalized) return;
+    _appLocale = normalized;
+    final prefs = _prefs;
+    if (prefs != null) await prefs.setString(_appLocaleKey, _appLocale);
+    notifyListeners();
+  }
+
+  Future<void> addRecentLanguage(String languageCode) async {
+    final code = languageSubtag(languageCode);
+    if (code.isEmpty) return;
+    if (_recentLanguages.isNotEmpty && _recentLanguages.first == code) return;
+    _recentLanguages.remove(code);
+    _recentLanguages.insert(0, code);
+    if (_recentLanguages.length > _maxRecentLanguages) {
+      _recentLanguages.removeRange(_maxRecentLanguages, _recentLanguages.length);
+    }
+    final prefs = _prefs;
+    if (prefs != null) {
+      await prefs.setStringList(_recentLanguagesKey, _recentLanguages);
+    }
+    notifyListeners();
+  }
+
+  VoiceChoice? choiceFor(String languageCode) {
+    final code = languageSubtag(languageCode);
+    if (code.isEmpty) return null;
+    return _choices[code];
+  }
+
+  Future<void> rememberVoiceChoice(
+    String languageCode,
+    VoiceChoice choice,
+  ) async {
+    final code = languageSubtag(languageCode);
+    if (code.isEmpty) return;
+    _choices[code] = choice;
+    final prefs = _prefs;
+    if (prefs != null) {
+      final encoded = <String, dynamic>{
+        for (final entry in _choices.entries) entry.key: entry.value.toJson(),
+      };
+      await prefs.setString(_voiceChoicesKey, jsonEncode(encoded));
+    }
+    notifyListeners();
+  }
+
+  bool isVoiceBannerDismissed(String languageCode) {
+    final code = languageSubtag(languageCode);
+    if (code.isEmpty) return false;
+    return _dismissedBanners.contains(code);
+  }
+
+  Future<void> dismissVoiceBanner(String languageCode) async {
+    final code = languageSubtag(languageCode);
+    if (code.isEmpty || !_dismissedBanners.add(code)) return;
+    final prefs = _prefs;
+    if (prefs != null) {
+      await prefs.setStringList(
+        _dismissedBannersKey,
+        _dismissedBanners.toList(),
+      );
+    }
+    notifyListeners();
+  }
+}

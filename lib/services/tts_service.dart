@@ -126,8 +126,23 @@ class TtsService extends ChangeNotifier {
     return (voices as List?) ?? const [];
   }
 
+  Future<List<dynamic>> getLanguages() async {
+    try {
+      final languages = await _tts.getLanguages;
+      return (languages as List?) ?? const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
   Future<void> setVoice(Map<String, String> voice) async {
     await _tts.setVoice(voice);
+  }
+
+  Future<void> setLanguage(String locale) async {
+    final tag = locale.trim().replaceAll('_', '-');
+    if (tag.isEmpty) return;
+    await _tts.setLanguage(tag);
   }
 
   Future<void> play() async {

@@ -1,0 +1,154 @@
+{
+  "@@locale": "en",
+  "appTitle": "ReadAloud",
+  "cancel": "Cancel",
+  "close": "Close",
+  "retry": "Retry",
+  "install": "Install",
+  "refresh": "Refresh",
+  "themeTooltip": "Theme",
+  "settingsTooltip": "Settings",
+  "importButton": "Import",
+  "onlyPdfSupported": "Only PDF files are supported right now.",
+  "fileNotFound": "File not found. It may have been moved.",
+  "remove": "Remove",
+  "removeFromLibrary": "Remove from library",
+  "readingTheme": "Reading theme",
+  "themeLight": "Light",
+  "themeDark": "Dark",
+  "themeSepia": "Sepia",
+  "themeTrueBlack": "True black",
+  "libraryEmptyTitle": "Your library is empty",
+  "libraryEmptyBody": "Import a PDF to start reading aloud with word-by-word highlighting.",
+  "importPdf": "Import a PDF",
+  "continueReading": "Continue reading",
+  "jumpToCurrentWord": "Jump to current word",
+  "noReadableText": "No readable text found in this document.",
+  "errorReadingPdf": "Could not read text from this PDF: {error}",
+  "@errorReadingPdf": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "noTextLayerBanner": "This PDF has no selectable text layer (it may be scanned). OCR is not available yet.",
+  "chooseVoiceTitle": "Choose a voice",
+  "noVoicesReported": "No voices reported by the system.",
+  "installVoiceTitle": "Install a voice",
+  "readerVoiceMissingBanner": "The {language} Google voice is not installed. Install it to read this PDF aloud offline.",
+  "@readerVoiceMissingBanner": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "installVoice": "Install voice",
+  "chooseVoiceAction": "Choose voice",
+  "voiceSetTo": "Voice set to {voice}",
+  "@voiceSetTo": {
+    "placeholders": {
+      "voice": {
+        "type": "String"
+      }
+    }
+  },
+  "autoVoiceSet": "Automatic voice selected for {language}",
+  "@autoVoiceSet": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "previousSentence": "Previous sentence",
+  "nextSentence": "Next sentence",
+  "stop": "Stop",
+  "voiceTooltip": "Voice",
+  "moreSettings": "More settings",
+  "playbackSettings": "Playback settings",
+  "speedLabel": "Speed: {speed}",
+  "@speedLabel": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "speedValue": "{speed}",
+  "@speedValue": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "searchLanguagesHint": "Search languages or voices",
+  "clearSearch": "Clear search",
+  "filterAll": "All",
+  "filterInstalled": "Installed",
+  "filterNotInstalled": "Not installed",
+  "recentlyUsed": "Recently used",
+  "noLanguagesFound": "No languages match your search.",
+  "noInstalledVoices": "No voices found. Install a Google Text-to-Speech voice.",
+  "voiceCatalogLoadFailed": "Could not load voices from the system.",
+  "noLanguagesToShow": "No languages to show for this filter.",
+  "voicesForLanguageCount": "Voices: {count}",
+  "@voicesForLanguageCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "onDevice": "On device",
+  "networkVoice": "Network",
+  "phoneVoicesTitle": "Phone voices",
+  "phoneVoicesSubtitle": "All Google languages • search, install, recent",
+  "installVoiceData": "Install voice data",
+  "openTtsSettings": "Text-to-speech settings",
+  "openSystemSettings": "Open device settings",
+  "installVoiceDialogTitle": "Install {language} voice",
+  "@installVoiceDialogTitle": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "installVoiceDialogBody": "ReadAloud uses Google Text-to-Speech voices. Install the voice data for {language} in Android settings, then come back and refresh the list.",
+  "@installVoiceDialogBody": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "cloudVoiceOption": "Google Cloud voice (BYOK)",
+  "cloudVoiceComingSoon": "Cloud voices will be available in a later update. For now, use a phone voice.",
+  "installVoiceOpened": "Opening Android Text-to-Speech settings…",
+  "installVoiceUnavailable": "Could not open Text-to-Speech settings. Open Android Settings › Text-to-speech output manually.",
+  "useAutoVoice": "Use automatic voice for this language",
+  "noVoiceForLanguage": "No installed voice found for this language.",
+  "settingsTitle": "Settings",
+  "readingSection": "Reading & voices",
+  "phoneVoicesTile": "Phone voices",
+  "languageSection": "App language",
+  "languageSystem": "System default",
+  "languageEnglish": "English",
+  "languageTamil": "தமிழ் (Tamil)",
+  "helpSection": "Help",
+  "helpWelcomeTile": "Welcome & help",
+  "helpWelcomeSubtitle": "How ReadAloud voices work and how to install them",
+  "welcomeTitle": "Welcome to ReadAloud",
+  "welcomeIntro": "Read PDFs aloud with word-by-word highlighting. Everything stays on your phone.",
+  "welcomeStepImport": "Import a PDF from your library, share sheet, or Files.",
+  "welcomeStepPlay": "Tap any word or press Play. ReadAloud highlights words as it speaks.",
+  "welcomeStepVoices": "ReadAloud uses Google Text-to-Speech voices. Install the voice for a language once to read it offline.",
+  "welcomeVoicesTitle": "Voices & offline reading",
+  "welcomeVoicesBody": "Android 11 and newer: Settings › Text-to-speech output › Google Text-to-Speech › Install voice data. Or use the buttons below.",
+  "welcomeGetStarted": "Get started",
+  "welcomeClose": "Close help",
+  "welcomeTipOffline": "Offline tip: open a PDF, and if its language voice is missing, ReadAloud will show a banner with an Install button."
+}
