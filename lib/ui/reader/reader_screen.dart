@@ -195,7 +195,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
       );
       if (pos == null) return null;
       final pageNumber = pos.page.pageNumber;
-      final pageOffset = pos.offset; // PDF page coordinates
+      // pos.offset is a PdfPoint in PDF page coordinates (bottom-left origin).
+      final pageOffset = Offset(pos.offset.x, pos.offset.y);
       final words = _reader.wordsByPage[pageNumber];
       if (words == null) return null;
       for (final w in words) {
@@ -248,8 +249,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
               controller: _pdfController,
               params: PdfViewerParams(
                 backgroundColor: _readerBackground(themeMode),
-                minScale: 0.5,
-                maxScale: 5.0,
+                sizeDelegateProvider: const PdfViewerSizeDelegateProviderLegacy(
+                  minScale: 0.5,
+                  maxScale: 5.0,
+                ),
                 onViewerReady: (document, controller) async {
                   await _onDocumentLoaded(document);
                 },

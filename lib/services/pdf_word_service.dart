@@ -18,7 +18,9 @@ class PdfWordService {
     required int startSentenceIndex,
   }) async {
     final page = document.pages[pageNumber - 1];
-    final pageText = await page.loadText();
+    // loadStructuredText returns the reading-order text plus per-character
+    // geometry (origin bottom-left, PDF points).
+    final pageText = await page.loadStructuredText(ensureLoaded: true);
     final fullText = pageText.fullText;
     if (fullText.trim().isEmpty) {
       return PageWords(
@@ -86,23 +88,23 @@ class PdfWordService {
 
       Rect? fragRect;
       final charRects = fragment.charRects;
-      if (charRects != null && charRects.isNotEmpty) {
+      if (charRects.isNotEmpty) {
         final from = localStart.clamp(0, charRects.length);
         final to = localEnd.clamp(0, charRects.length);
         for (var i = from; i < to; i++) {
-          final r = _pdfRectToRect(charRects[i], pageText.pageNumber);
+          final r = _pdfRectToRect(charRects[i]);
           fragRect = fragRect == null ? r : _union(fragRect, r);
         }
       }
-      fragRect ??= _pdfRectToRect(fragment.bounds, pageText.pageNumber);
+      fragRect ??= _pdfRectToRect(fragment.bounds);
       union = union == null ? fragRect : _union(union, fragRect);
     }
     return union;
   }
 
-  static Rect _pdfRectToRect(PdfRect pdfRect, int pageNumber) {
+  static Rect _pdfRectToRect(PdfRect pdfRect) {
     // Store raw PDF coordinates (origin bottom-left, units = PDF points)
-    // as a normal Rect: left, topField=pdfBottom, right, bottomField=pdfTop.
+    // as a normal Rect: top field = pdfBottom, bottom field = pdfTop.
     // This keeps Rect.inflate/contains semantics valid in PDF space.
     // The renderer converts to widget coordinates using the page height.
     return Rect.fromLTRB(
