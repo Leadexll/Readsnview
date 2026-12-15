@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:provider/provider.dart';
@@ -146,11 +145,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
     try {
       // Inflate a bit so the word isn't at the very edge.
       final margin = word.bounds.height * 4;
-      final target = Rect.fromLTRB(
+      // word.bounds stores raw PDF coords as Rect(left, pdfBottom, right, pdfTop).
+      final target = PdfRect(
         word.bounds.left - margin,
-        word.bounds.top - margin,
-        word.bounds.right + margin,
         word.bounds.bottom + margin,
+        word.bounds.right + margin,
+        word.bounds.top - margin,
       );
       _pdfController.goToRectInsidePage(
         pageNumber: word.pageNumber,
@@ -189,19 +189,32 @@ class _ReaderScreenState extends State<ReaderScreen> {
   WordToken? _hitTestWord(Offset localPosition) {
     if (!_pdfController.isReady) return null;
     try {
-      final pos = _pdfController.calcPosition(localPosition);
+      final pos = _pdfController.getPdfPageHitTestResult(
+        localPosition,
+        useDocumentLayoutCoordinates: false,
+      );
       if (pos == null) return null;
-      final pageNumber = pos.pageNumber;
-      final pageOffset = pos.pageOffset; // in PDF page coordinates
+      final pageNumber = pos.page.pageNumber;
+      final pageOffset = pos.offset; // PDF page coordinates
       final words = _reader.wordsByPage[pageNumber];
       if (words == null) return null;
       for (final w in words) {
-        if (w.bounds.inflate(2).contains(pageOffset)) return w;
+        if (_rectContains(w.bounds, pageOffset)) {
+          return w;
+        }
       }
     } catch (_) {
       // Hit-testing is best-effort; ignore and fall back to center-toggle.
     }
     return null;
+  }
+
+  bool _rectContains(Rect bounds, Offset point) {
+    final inflated = bounds.inflate(2);
+    return point.dx >= inflated.left &&
+        point.dx <= inflated.right &&
+        point.dy >= inflated.top &&
+        point.dy <= inflated.bottom;
   }
 
   @override
@@ -240,8 +253,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
                 onViewerReady: (document, controller) async {
                   await _onDocumentLoaded(document);
                 },
-                pageOverlayBuilder: (context, pageRect, page) {
-                  return _buildHighlightOverlay(context, pageRect, page);
+                pageOverlaysBuilder: (context, pageRect, page) {
+                  return [_buildHighlightOverlay(context, pageRect, page)];
                 },
                 onPageChanged: (pageNumber) {
                   _reader.setCurrentPage(pageNumber ?? 1);
@@ -311,8 +324,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
       }
     }
 
-    if (sentenceRects.isEmpty && wordRect == null)
+    if (sentenceRects.isEmpty && wordRect == null) {
       return const SizedBox.shrink();
+    }
     return IgnorePointer(
       child: CustomPaint(
         size: pageRect.size,
@@ -328,17 +342,17 @@ class _ReaderScreenState extends State<ReaderScreen> {
   }
 
   Rect _pdfRectToPageRect(Rect pdfRect, PdfPage page, Rect pageRect) {
-    // pdfrx page coordinates: origin at bottom-left in PDF points.
-    // pageRect is the widget-space rectangle for this page.
+    // pdfRect stores raw PDF coords (origin bottom-left, PDF points) as:
+    // left=pdfLeft, top(pdfRect.top)=pdfBottom, right=pdfRight, bottom(pdfRect.bottom)=pdfTop.
     final pageHeight = page.height;
     final pageWidth = page.width;
     final sx = pageRect.width / pageWidth;
     final sy = pageRect.height / pageHeight;
-    // Convert PDF bottom-left origin to top-left.
+    // Convert PDF bottom-left origin to widget top-left origin.
     final left = pdfRect.left * sx;
-    final top = (pageHeight - pdfRect.bottom) * sy;
+    final top = (pageHeight - pdfRect.bottom) * sy; // pageHeight - pdfTop
     final right = pdfRect.right * sx;
-    final bottom = (pageHeight - pdfRect.top) * sy;
+    final bottom = (pageHeight - pdfRect.top) * sy; // pageHeight - pdfBottom
     return Rect.fromLTRB(left, top, right, bottom);
   }
 

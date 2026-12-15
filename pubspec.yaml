@@ -11,7 +11,7 @@ dependencies:
     sdk: flutter
   cupertino_icons: ^1.0.8
   # PDF rendering + text extraction
-  pdfrx: ^1.0.100
+  pdfrx: 1.0.100
   # Text-to-speech
   flutter_tts: ^4.2.0
   # Background audio / media notification

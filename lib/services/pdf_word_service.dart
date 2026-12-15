@@ -37,7 +37,7 @@ class PdfWordService {
       final start = match.start;
       final end = match.end; // exclusive
       final text = match.group(0)!;
-      final rect = _boundsForRange(pageText, start, end, page);
+      final rect = _boundsForRange(pageText, start, end);
       if (rect == null) continue;
       words.add(WordToken(
         index: globalIndex++,
@@ -64,69 +64,60 @@ class PdfWordService {
   }
 
   static bool _endsSentence(String word) {
-    return RegExp("[.!?][)\"']?\$").hasMatch(word);
+    return RegExp(r'''[.!?][)"']?$''').hasMatch(word);
   }
 
   /// Computes a bounding rectangle covering the character range [start, end)
   /// in PDF page coordinates.
-  static Rect? _boundsForRange(
-      PdfPageText pageText, int start, int end, PdfPage page) {
+  static Rect? _boundsForRange(PdfPageText pageText, int start, int end) {
     Rect? union;
-    try {
-      final charRects = pageText.charRects;
-      final limit = end.clamp(0, charRects.length);
-      final begin = start.clamp(0, charRects.length);
-      for (var i = begin; i < limit; i++) {
-        final r = charRects[i];
-        if (r == null) continue;
-        final rect = _pdfRectToRect(r);
-        union = union == null ? rect : union.expandToInclude(rect);
+    for (final fragment in pageText.fragments) {
+      final fStart = fragment.index;
+      final fEnd = fStart + fragment.length;
+      if (end <= fStart || start >= fEnd) {
+        continue;
       }
-      if (union != null) return union;
-    } catch (_) {
-      // Fall through to fragment-based fallback.
-    }
 
-    // Fallback: try fragment bounds for a coarse match.
-    try {
-      for (final fragment in pageText.fragments) {
-        final fStart = fragment.index;
-        final fEnd = fStart + fragment.length;
-        final overlaps = start < fEnd && end > fStart;
-        if (overlaps) {
-          final rect = _pdfRectToRect(fragment.bounds);
-          union = union == null ? rect : union.expandToInclude(rect);
+      final localStart = (start - fStart).clamp(0, fragment.length);
+      final localEnd = (end - fStart).clamp(0, fragment.length);
+      if (localEnd <= localStart) {
+        continue;
+      }
+
+      Rect? fragRect;
+      final charRects = fragment.charRects;
+      if (charRects != null && charRects.isNotEmpty) {
+        final from = localStart.clamp(0, charRects.length);
+        final to = localEnd.clamp(0, charRects.length);
+        for (var i = from; i < to; i++) {
+          final r = _pdfRectToRect(charRects[i], pageText.pageNumber);
+          fragRect = fragRect == null ? r : _union(fragRect, r);
         }
       }
-    } catch (_) {}
+      fragRect ??= _pdfRectToRect(fragment.bounds, pageText.pageNumber);
+      union = union == null ? fragRect : _union(union, fragRect);
+    }
     return union;
   }
 
-  static Rect _pdfRectToRect(dynamic pdfRect) {
-    // pdfrx PdfRect exposes left, top, right, bottom and toRect().
-    try {
-      final r = pdfRect.toRect();
-      if (r is Rect) return r;
-    } catch (_) {}
-    try {
-      return Rect.fromLTRB(
-        (pdfRect.left as num).toDouble(),
-        (pdfRect.top as num).toDouble(),
-        (pdfRect.right as num).toDouble(),
-        (pdfRect.bottom as num).toDouble(),
-      );
-    } catch (_) {}
-    // Last resort.
-    return Rect.zero;
+  static Rect _pdfRectToRect(PdfRect pdfRect, int pageNumber) {
+    // Store raw PDF coordinates (origin bottom-left, units = PDF points)
+    // as a normal Rect: left, topField=pdfBottom, right, bottomField=pdfTop.
+    // This keeps Rect.inflate/contains semantics valid in PDF space.
+    // The renderer converts to widget coordinates using the page height.
+    return Rect.fromLTRB(
+      pdfRect.left,
+      pdfRect.bottom,
+      pdfRect.right,
+      pdfRect.top,
+    );
   }
-}
 
-extension _RectUnion on Rect {
-  Rect expandToInclude(Rect other) {
-    final left = this.left < other.left ? this.left : other.left;
-    final top = this.top < other.top ? this.top : other.top;
-    final right = this.right > other.right ? this.right : other.right;
-    final bottom = this.bottom > other.bottom ? this.bottom : other.bottom;
+  static Rect _union(Rect a, Rect b) {
+    final left = a.left < b.left ? a.left : b.left;
+    final top = a.top < b.top ? a.top : b.top;
+    final right = a.right > b.right ? a.right : b.right;
+    final bottom = a.bottom > b.bottom ? a.bottom : b.bottom;
     return Rect.fromLTRB(left, top, right, bottom);
   }
 }
