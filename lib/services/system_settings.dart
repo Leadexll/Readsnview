@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 class SystemSettings {
   const SystemSettings._();
 
-  static const MethodChannel _channel = MethodChannel('readaloud/system');
+  static const MethodChannel _channel = MethodChannel('readsnview/system');
 
   /// Opens the voice-data installer, falling back to TTS settings and then
   /// the main Android settings screen.

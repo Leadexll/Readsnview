@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -9,6 +10,7 @@ import '../../core/l10n.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/book_repository.dart';
 import '../../models/book.dart';
+import '../../services/settings_controller.dart';
 import '../reader/reader_screen.dart';
 import '../settings/settings_screen.dart';
 
@@ -94,7 +96,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final repo = context.watch<BookRepository>();
     final books = repo.books;
     final continueBook = repo.continueReading;
-    final theme = context.watch<ThemeController>();
+    final settings = context.watch<SettingsController>();
     final l10n = context.l10n;
 
     return Scaffold(
@@ -104,7 +106,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           IconButton(
             icon: const Icon(Icons.color_lens_outlined),
             tooltip: l10n.themeTooltip,
-            onPressed: () => _showThemeSheet(context, theme),
+            onPressed: () => _showThemeSheet(context, settings),
           ),
           IconButton(
             icon: const Icon(Icons.settings_outlined),
@@ -168,7 +170,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  void _showThemeSheet(BuildContext context, ThemeController theme) {
+  void _showThemeSheet(BuildContext context, SettingsController settings) {
     showModalBottomSheet<void>(
       context: context,
       builder: (context) {
@@ -190,7 +192,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     AppThemeMode.sepia => l10n.themeSepia,
                     AppThemeMode.trueBlack => l10n.themeTrueBlack,
                   };
-                  final selected = theme.mode == mode;
+                  final selected = settings.appThemeMode == mode;
                   return ListTile(
                     title: Text(label),
                     selected: selected,
@@ -199,7 +201,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             color: Theme.of(context).colorScheme.primary)
                         : null,
                     onTap: () {
-                      theme.setMode(mode);
+                      unawaited(settings.setAppThemeMode(mode));
                       Navigator.pop(context);
                     },
                   );

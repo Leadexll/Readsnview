@@ -1,6 +1,6 @@
 {
   "@@locale": "en",
-  "appTitle": "ReadAloud",
+  "appTitle": "ReadsnView",
   "cancel": "Cancel",
   "close": "Close",
   "retry": "Retry",
@@ -117,7 +117,7 @@
       }
     }
   },
-  "installVoiceDialogBody": "ReadAloud uses Google Text-to-Speech voices. Install the voice data for {language} in Android settings, then come back and refresh the list.",
+  "installVoiceDialogBody": "ReadsnView uses Google Text-to-Speech voices. Install the voice data for {language} in Android settings, then come back and refresh the list.",
   "@installVoiceDialogBody": {
     "placeholders": {
       "language": {
@@ -140,15 +140,15 @@
   "languageTamil": "தமிழ் (Tamil)",
   "helpSection": "Help",
   "helpWelcomeTile": "Welcome & help",
-  "helpWelcomeSubtitle": "How ReadAloud voices work and how to install them",
-  "welcomeTitle": "Welcome to ReadAloud",
+  "helpWelcomeSubtitle": "How ReadsnView voices work and how to install them",
+  "welcomeTitle": "Welcome to ReadsnView",
   "welcomeIntro": "Read PDFs aloud with word-by-word highlighting. Everything stays on your phone.",
   "welcomeStepImport": "Import a PDF from your library, share sheet, or Files.",
-  "welcomeStepPlay": "Tap any word or press Play. ReadAloud highlights words as it speaks.",
-  "welcomeStepVoices": "ReadAloud uses Google Text-to-Speech voices. Install the voice for a language once to read it offline.",
+  "welcomeStepPlay": "Tap any word or press Play. ReadsnView highlights words as it speaks.",
+  "welcomeStepVoices": "ReadsnView uses Google Text-to-Speech voices. Install the voice for a language once to read it offline.",
   "welcomeVoicesTitle": "Voices & offline reading",
   "welcomeVoicesBody": "Android 11 and newer: Settings › Text-to-speech output › Google Text-to-Speech › Install voice data. Or use the buttons below.",
   "welcomeGetStarted": "Get started",
   "welcomeClose": "Close help",
-  "welcomeTipOffline": "Offline tip: open a PDF, and if its language voice is missing, ReadAloud will show a banner with an Install button."
+  "welcomeTipOffline": "Offline tip: open a PDF, and if its language voice is missing, ReadsnView will show a banner with an Install button."
 }

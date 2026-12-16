@@ -1,4 +1,4 @@
-package com.example.readaloud
+package com.readsnview.app
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -9,7 +9,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : AudioServiceActivity() {
-    private val channelName = "readaloud/system"
+    private val channelName = "readsnview/system"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

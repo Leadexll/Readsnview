@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/theme/app_theme.dart';
 import 'language_names.dart';
 
 /// A remembered voice choice for one language.
@@ -52,11 +53,13 @@ class SettingsController extends ChangeNotifier {
   static const String _recentLanguagesKey = 'recent_languages';
   static const String _dismissedBannersKey = 'dismissed_voice_banners';
   static const String _voiceChoicesKey = 'voice_choices';
+  static const String _themeModeKey = 'theme_mode';
   static const int _maxRecentLanguages = 8;
 
   SharedPreferences? _prefs;
 
   String _appLocale = '';
+  AppThemeMode _themeMode = AppThemeMode.light;
   bool _onboardingSeen = false;
   final List<String> _recentLanguages = [];
   final Set<String> _dismissedBanners = {};
@@ -78,6 +81,23 @@ class SettingsController extends ChangeNotifier {
 
   bool get onboardingSeen => _onboardingSeen;
 
+  AppThemeMode get appThemeMode => _themeMode;
+
+  ThemeMode get materialThemeMode {
+    switch (_themeMode) {
+      case AppThemeMode.light:
+      case AppThemeMode.sepia:
+        return ThemeMode.light;
+      case AppThemeMode.dark:
+      case AppThemeMode.trueBlack:
+        return ThemeMode.dark;
+    }
+  }
+
+  ThemeData get darkThemeData => _themeMode == AppThemeMode.trueBlack
+      ? AppTheme.trueBlack()
+      : AppTheme.dark();
+
   List<String> get recentLanguages =>
       List<String>.unmodifiable(_recentLanguages);
 
@@ -86,6 +106,15 @@ class SettingsController extends ChangeNotifier {
     _prefs = prefs;
 
     _appLocale = prefs.getString(_appLocaleKey) ?? '';
+    final storedTheme = prefs.getString(_themeModeKey);
+    if (storedTheme != null) {
+      for (final mode in AppThemeMode.values) {
+        if (mode.name == storedTheme) {
+          _themeMode = mode;
+          break;
+        }
+      }
+    }
     _onboardingSeen = prefs.getBool(_onboardingSeenKey) ?? false;
     _recentLanguages
       ..clear()
@@ -130,6 +159,14 @@ class SettingsController extends ChangeNotifier {
     _appLocale = normalized;
     final prefs = _prefs;
     if (prefs != null) await prefs.setString(_appLocaleKey, _appLocale);
+    notifyListeners();
+  }
+
+  Future<void> setAppThemeMode(AppThemeMode mode) async {
+    if (_themeMode == mode) return;
+    _themeMode = mode;
+    final prefs = _prefs;
+    if (prefs != null) await prefs.setString(_themeModeKey, mode.name);
     notifyListeners();
   }
 

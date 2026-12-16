@@ -333,9 +333,9 @@ class _ReaderScreenState extends State<ReaderScreen>
   @override
   Widget build(BuildContext context) {
     final tts = context.watch<TtsService>();
-    final themeMode = context.watch<ThemeController>().mode;
-    final l10n = context.l10n;
     final settings = context.watch<SettingsController>();
+    final themeMode = settings.appThemeMode;
+    final l10n = context.l10n;
     final catalogService = context.watch<TtsCatalogService>();
 
     return Scaffold(

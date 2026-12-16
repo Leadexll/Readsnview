@@ -13,7 +13,7 @@ enum TtsState { stopped, playing, paused }
 class TtsService extends ChangeNotifier {
   TtsService({required this.audioHandler});
 
-  final ReadAloudAudioHandler audioHandler;
+  final ReadsnViewAudioHandler audioHandler;
   final FlutterTts _tts = FlutterTts();
 
   TtsState _state = TtsState.stopped;
@@ -341,7 +341,7 @@ class TtsService extends ChangeNotifier {
     final word = currentWord;
     audioHandler.setPlaybackState(
       playing: _state == TtsState.playing && !paused,
-      title: _bookTitle.isEmpty ? 'ReadAloud' : _bookTitle,
+      title: _bookTitle.isEmpty ? 'ReadsnView' : _bookTitle,
       subtitle: word?.text ?? '',
     );
   }

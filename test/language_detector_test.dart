@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:readaloud/services/language_detector.dart';
-import 'package:readaloud/services/language_names.dart';
+import 'package:readsnview/services/language_detector.dart';
+import 'package:readsnview/services/language_names.dart';
 
 void main() {
   group('LanguageDetector', () {

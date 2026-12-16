@@ -28,7 +28,7 @@ class BookRepository extends ChangeNotifier {
 
   Future<void> init() async {
     final dir = await getApplicationDocumentsDirectory();
-    final dbPath = p.join(dir.path, 'readaloud.db');
+    final dbPath = p.join(dir.path, 'readsnview.db');
     _db = await openDatabase(
       dbPath,
       version: 1,

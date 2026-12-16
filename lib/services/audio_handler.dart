@@ -3,14 +3,14 @@ import 'package:flutter/foundation.dart';
 
 /// Bridges Android media notifications / lock screen / Bluetooth controls to
 /// the TTS service.
-class ReadAloudAudioHandler extends BaseAudioHandler with SeekHandler {
+class ReadsnViewAudioHandler extends BaseAudioHandler with SeekHandler {
   VoidCallback? onPlay;
   VoidCallback? onPause;
   VoidCallback? onStop;
   VoidCallback? onNext;
   VoidCallback? onPrevious;
 
-  ReadAloudAudioHandler() {
+  ReadsnViewAudioHandler() {
     playbackState.add(PlaybackState(
       controls: [MediaControl.play],
       processingState: AudioProcessingState.idle,
@@ -24,10 +24,10 @@ class ReadAloudAudioHandler extends BaseAudioHandler with SeekHandler {
     String? subtitle,
   }) {
     mediaItem.add(MediaItem(
-      id: 'readaloud_current',
+      id: 'readsnview_current',
       title: title,
-      artist: subtitle ?? 'ReadAloud',
-      album: 'ReadAloud',
+      artist: subtitle ?? 'ReadsnView',
+      album: 'ReadsnView',
     ));
     playbackState.add(PlaybackState(
       controls: [
@@ -70,16 +70,16 @@ class ReadAloudAudioHandler extends BaseAudioHandler with SeekHandler {
   Future<void> skipToPrevious() async => onPrevious?.call();
 }
 
-Future<ReadAloudAudioHandler> initAudioService() async {
+Future<ReadsnViewAudioHandler> initAudioService() async {
   final handler = await AudioService.init(
-    builder: () => ReadAloudAudioHandler(),
+    builder: () => ReadsnViewAudioHandler(),
     config: const AudioServiceConfig(
-      androidNotificationChannelId: 'com.readaloud.app.playback',
-      androidNotificationChannelName: 'ReadAloud playback',
+      androidNotificationChannelId: 'com.readsnview.app.playback',
+      androidNotificationChannelName: 'ReadsnView playback',
       androidNotificationOngoing: true,
       androidStopForegroundOnPause: true,
-      androidNotificationIcon: 'drawable/ic_stat_readaloud',
+      androidNotificationIcon: 'drawable/ic_stat_readsnview',
     ),
   );
-  return handler as ReadAloudAudioHandler;
+  return handler as ReadsnViewAudioHandler;
 }

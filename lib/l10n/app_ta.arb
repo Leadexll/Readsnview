@@ -1,6 +1,6 @@
 {
   "@@locale": "ta",
-  "appTitle": "ReadAloud",
+  "appTitle": "ReadsnView",
   "cancel": "ரத்து செய்",
   "close": "மூடு",
   "retry": "மீண்டும் முயற்சி",
@@ -61,7 +61,7 @@
   "openTtsSettings": "உரை-க்கு-பேச்சு அமைப்புகள்",
   "openSystemSettings": "சாதன அமைப்புகளைத் திற",
   "installVoiceDialogTitle": "{language} குரலை நிறுவு",
-  "installVoiceDialogBody": "ReadAloud Google Text-to-Speech குரல்களைப் பயன்படுத்துகிறது. Android அமைப்புகளில் {language} குரல் தரவை நிறுவி, பின்னர் திரும்பி வந்து பட்டியலைப் புதுப்பிக்கவும்.",
+  "installVoiceDialogBody": "ReadsnView Google Text-to-Speech குரல்களைப் பயன்படுத்துகிறது. Android அமைப்புகளில் {language} குரல் தரவை நிறுவி, பின்னர் திரும்பி வந்து பட்டியலைப் புதுப்பிக்கவும்.",
   "cloudVoiceOption": "Google Cloud குரல் (BYOK)",
   "cloudVoiceComingSoon": "கிளவுட் குரல்கள் பின்னர் வரும் புதுப்பிப்பில் கிடைக்கும். இப்போதைக்கு ஃபோன் குரலைப் பயன்படுத்தவும்.",
   "installVoiceOpened": "Android உரை-க்கு-பேச்சு அமைப்புகள் திறக்கப்படுகின்றன…",
@@ -77,15 +77,15 @@
   "languageTamil": "தமிழ் (Tamil)",
   "helpSection": "உதவி",
   "helpWelcomeTile": "வரவேற்பு & உதவி",
-  "helpWelcomeSubtitle": "ReadAloud குரல்கள் எவ்வாறு செயல்படுகின்றன மற்றும் அவற்றை நிறுவுவது எப்படி",
-  "welcomeTitle": "ReadAloud க்கு வரவேற்கிறோம்",
+  "helpWelcomeSubtitle": "ReadsnView குரல்கள் எவ்வாறு செயல்படுகின்றன மற்றும் அவற்றை நிறுவுவது எப்படி",
+  "welcomeTitle": "ReadsnView க்கு வரவேற்கிறோம்",
   "welcomeIntro": "PDF களை சொல் வாரியான ஒளிர்வுடன் சத்தமாக வாசியுங்கள். எல்லாம் உங்கள் ஃபோனிலேயே இருக்கும்.",
   "welcomeStepImport": "உங்கள் நூலகம், பங்கிடல் திரை அல்லது Files இலிருந்து PDF ஐ இறக்குமதி செய்யுங்கள்.",
-  "welcomeStepPlay": "எந்த சொல்லையும் தட்டவும் அல்லது Play ஐ அழுத்தவும். பேசும்போது ReadAloud சொற்களை ஒளிரச் செய்யும்.",
-  "welcomeStepVoices": "ReadAloud Google Text-to-Speech குரல்களைப் பயன்படுத்துகிறது. ஒரு மொழியை ஆஃப்லைனில் வாசிக்க அதன் குரலை ஒருமுறை நிறுவுங்கள்.",
+  "welcomeStepPlay": "எந்த சொல்லையும் தட்டவும் அல்லது Play ஐ அழுத்தவும். பேசும்போது ReadsnView சொற்களை ஒளிரச் செய்யும்.",
+  "welcomeStepVoices": "ReadsnView Google Text-to-Speech குரல்களைப் பயன்படுத்துகிறது. ஒரு மொழியை ஆஃப்லைனில் வாசிக்க அதன் குரலை ஒருமுறை நிறுவுங்கள்.",
   "welcomeVoicesTitle": "குரல்கள் & ஆஃப்லைன் வாசிப்பு",
   "welcomeVoicesBody": "Android 11 மற்றும் அதற்கு மேல்: அமைப்புகள் › உரை-க்கு-பேச்சு வெளியீடு › Google Text-to-Speech › குரல் தரவை நிறுவு. அல்லது கீழே உள்ள பொத்தான்களைப் பயன்படுத்தவும்.",
   "welcomeGetStarted": "தொடங்குங்கள்",
   "welcomeClose": "உதவியை மூடு",
-  "welcomeTipOffline": "ஆஃப்லைன் குறிப்பு: ஒரு PDF ஐத் திறக்கவும்; அதன் மொழிக் குரல் இல்லையெனில், ReadAloud நிறுவல் பொத்தானுடன் ஒரு பேனரைக் காட்டும்."
+  "welcomeTipOffline": "ஆஃப்லைன் குறிப்பு: ஒரு PDF ஐத் திறக்கவும்; அதன் மொழிக் குரல் இல்லையெனில், ReadsnView நிறுவல் பொத்தானுடன் ஒரு பேனரைக் காட்டும்."
 }

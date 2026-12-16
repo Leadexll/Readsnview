@@ -13,34 +13,6 @@ class Spacing {
 /// App reading themes.
 enum AppThemeMode { light, dark, sepia, trueBlack }
 
-class ThemeController extends ChangeNotifier {
-  AppThemeMode _mode = AppThemeMode.light;
-
-  AppThemeMode get mode => _mode;
-
-  ThemeMode get themeMode {
-    switch (_mode) {
-      case AppThemeMode.light:
-      case AppThemeMode.sepia:
-        return ThemeMode.light;
-      case AppThemeMode.dark:
-      case AppThemeMode.trueBlack:
-        return ThemeMode.dark;
-    }
-  }
-
-  ThemeData get darkThemeData {
-    return _mode == AppThemeMode.trueBlack
-        ? AppTheme.trueBlack()
-        : AppTheme.dark();
-  }
-
-  void setMode(AppThemeMode mode) {
-    _mode = mode;
-    notifyListeners();
-  }
-}
-
 class AppTheme {
   static const _seed = Color(0xFF3D6B5C); // calm green-teal for reading
 

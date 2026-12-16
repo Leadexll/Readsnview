@@ -1,7 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:readaloud/models/word_token.dart';
+import 'package:readsnview/models/word_token.dart';
 
 void main() {
   test('WordToken holds index, text, sentence and bounds', () {

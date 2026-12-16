@@ -27,7 +27,7 @@ Future<void> main() async {
   final catalogService = TtsCatalogService(ttsService: ttsService);
   await catalogService.refresh();
 
-  runApp(ReadAloudApp(
+  runApp(ReadsnViewApp(
     repository: repository,
     ttsService: ttsService,
     settings: settings,
@@ -35,8 +35,8 @@ Future<void> main() async {
   ));
 }
 
-class ReadAloudApp extends StatelessWidget {
-  const ReadAloudApp({
+class ReadsnViewApp extends StatelessWidget {
+  const ReadsnViewApp({
     super.key,
     required this.repository,
     required this.ttsService,
@@ -57,27 +57,22 @@ class ReadAloudApp extends StatelessWidget {
         ChangeNotifierProvider.value(value: ttsService),
         ChangeNotifierProvider.value(value: settings),
         ChangeNotifierProvider.value(value: catalogService),
-        ChangeNotifierProvider(create: (_) => ThemeController()),
       ],
-      child: Consumer2<ThemeController, SettingsController>(
-        builder: (context, theme, settings, _) {
+      child: Consumer<SettingsController>(
+        builder: (context, settings, _) {
           return MaterialApp(
             onGenerateTitle: (context) =>
                 AppLocalizations.of(context).appTitle,
             debugShowCheckedModeBanner: false,
             theme: AppTheme.light(),
-            darkTheme: theme.darkThemeData,
-            themeMode: theme.themeMode,
+            darkTheme: settings.darkThemeData,
+            themeMode: settings.materialThemeMode,
             locale: settings.locale,
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: Consumer<SettingsController>(
-              builder: (context, settings, _) {
-                return settings.onboardingSeen
-                    ? const LibraryScreen()
-                    : const WelcomeScreen(isFirstRun: true);
-              },
-            ),
+            home: settings.onboardingSeen
+                ? const LibraryScreen()
+                : const WelcomeScreen(isFirstRun: true),
           );
         },
       ),

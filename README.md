@@ -1,6 +1,6 @@
-# ReadAloud
+# ReadsnView
 
-ReadAloud is a native Android reading app (Flutter, Material 3) that reads documents aloud while highlighting the **exact word** being spoken on top of the **original document layout** (images, fonts, and page design stay intact).
+ReadsnView is a native Android reading app (Flutter, Material 3) that reads documents aloud while highlighting the **exact word** being spoken on top of the **original document layout** (images, fonts, and page design stay intact).
 
 > Stage 1: PDF reading with original-layout highlighting + Android system TTS + background playback.
 
@@ -51,7 +51,7 @@ The APK is written to `build/app/outputs/flutter-apk/app-release.apk`.
 
 1. Open the repository on GitHub and go to the **Actions** tab.
 2. Open the latest **Build Android APK** workflow run (triggered on every push).
-3. In the **Artifacts** section, download **`readaloud-release-apk`**.
+3. In the **Artifacts** section, download **`readsnview-release-apk`**.
 4. Unzip it and install `app-release.apk` on your Android device (enable "Install unknown apps" if prompted).
 
 ## Notes / roadmap
