@@ -13,6 +13,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Free up disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo rm -rf /usr/local/share/boost
+          sudo rm -rf /opt/ghc
+          df -h /
+
       - name: Cache bundled voice weights
         uses: actions/cache@v4
         with:
@@ -49,12 +57,14 @@ jobs:
       - name: Test
         run: flutter test
 
-      - name: Build release APK
-        run: flutter build apk --release
+      - name: Build release APK (arm64)
+        # arm64-only: sherpa_onnx bundles libonnxruntime.so per ABI; building
+        # all four ABIs exhausts the runner disk. The target device is arm64.
+        run: flutter build apk --release --target-platform android-arm64
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: readsnview-release-apk
+          name: readsnview-release-apk-arm64
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
