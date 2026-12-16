@@ -9,7 +9,7 @@
   "themeTooltip": "Theme",
   "settingsTooltip": "Settings",
   "importButton": "Import",
-  "onlyPdfSupported": "Only PDF files are supported right now.",
+  "unsupportedFileFormat": "This file type isn't supported. Try PDF, EPUB, TXT, HTML, DOCX or MOBI.",
   "fileNotFound": "File not found. It may have been moved.",
   "remove": "Remove",
   "removeFromLibrary": "Remove from library",
@@ -30,8 +30,8 @@
   "resumeFollow": "Resume follow",
   "voiceUpdated": "Voice updated",
   "libraryEmptyTitle": "Your library is empty",
-  "libraryEmptyBody": "Import a PDF to start reading aloud with word-by-word highlighting.",
-  "importPdf": "Import a PDF",
+  "libraryEmptyBody": "Import a PDF, EPUB, TXT, HTML, DOCX or MOBI to start reading aloud with word-by-word highlighting.",
+  "importDocument": "Import a document",
   "continueReading": "Continue reading",
   "jumpToCurrentWord": "Jump to current word",
   "noReadableText": "No readable text found in this document.",
@@ -43,11 +43,19 @@
       }
     }
   },
+  "errorReadingDocument": "Could not read this file: {error}",
+  "@errorReadingDocument": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "noTextLayerBanner": "This PDF has no selectable text layer (it may be scanned). OCR is not available yet.",
   "chooseVoiceTitle": "Choose a voice",
   "noVoicesReported": "No voices reported by the system.",
   "installVoiceTitle": "Install a voice",
-  "readerVoiceMissingBanner": "The {language} Google voice is not installed. Install it to read this PDF aloud offline.",
+  "readerVoiceMissingBanner": "The {language} Google voice is not installed. Install it to read this document aloud offline.",
   "@readerVoiceMissingBanner": {
     "placeholders": {
       "language": {
@@ -153,8 +161,8 @@
   "helpWelcomeTile": "Welcome & help",
   "helpWelcomeSubtitle": "How ReadsnView voices work and how to install them",
   "welcomeTitle": "Welcome to ReadsnView",
-  "welcomeIntro": "Read PDFs aloud with word-by-word highlighting. Everything stays on your phone.",
-  "welcomeStepImport": "Import a PDF from your library, share sheet, or Files.",
+  "welcomeIntro": "Read your books aloud with word-by-word highlighting. Everything stays on your phone.",
+  "welcomeStepImport": "Import a PDF, EPUB, TXT, HTML, DOCX or MOBI from your library, share sheet, or Files.",
   "welcomeStepPlay": "Tap any word or press Play. ReadsnView highlights words as it speaks.",
   "welcomeStepVoices": "ReadsnView uses Google Text-to-Speech voices. Install the voice for a language once to read it offline.",
   "welcomeVoicesTitle": "Voices & offline reading",

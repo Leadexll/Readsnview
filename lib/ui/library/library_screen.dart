@@ -10,6 +10,7 @@ import '../../core/l10n.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/book_repository.dart';
 import '../../models/book.dart';
+import '../../models/book_format.dart';
 import '../../services/settings_controller.dart';
 import '../reader/reader_screen.dart';
 import '../settings/settings_screen.dart';
@@ -45,7 +46,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final repo = context.read<BookRepository>();
     for (final item in items) {
       final path = item.path;
-      if (path.toLowerCase().endsWith('.pdf')) {
+      if (bookFormatFromPath(path) != null) {
         final book = await repo.addBook(path);
         if (mounted) _openBook(book);
         return;
@@ -53,7 +54,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.onlyPdfSupported)),
+        SnackBar(content: Text(context.l10n.unsupportedFileFormat)),
       );
     }
   }
@@ -61,7 +62,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Future<void> _importFile() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: const ['pdf'],
+      allowedExtensions: kSupportedImportExtensions,
     );
     if (result == null || result.files.single.path == null) return;
     final path = result.files.single.path!;
@@ -273,7 +274,7 @@ class _EmptyState extends StatelessWidget {
             FilledButton.icon(
               onPressed: onImport,
               icon: const Icon(Icons.add),
-              label: Text(l10n.importPdf),
+              label: Text(l10n.importDocument),
             ),
           ],
         ),
@@ -362,7 +363,7 @@ class _BookCard extends StatelessWidget {
                     book.coverPath != null && File(book.coverPath!).existsSync()
                         ? Image.file(File(book.coverPath!), fit: BoxFit.cover)
                         : Center(
-                            child: Icon(Icons.picture_as_pdf_outlined,
+                            child: Icon(_formatIcon(book.format),
                                 size: 56, color: scheme.primary),
                           ),
               ),
@@ -392,5 +393,22 @@ class _BookCard extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+IconData _formatIcon(BookFormat format) {
+  switch (format) {
+    case BookFormat.pdf:
+      return Icons.picture_as_pdf_outlined;
+    case BookFormat.epub:
+      return Icons.menu_book_outlined;
+    case BookFormat.txt:
+      return Icons.notes_outlined;
+    case BookFormat.html:
+      return Icons.language_outlined;
+    case BookFormat.docx:
+      return Icons.description_outlined;
+    case BookFormat.mobi:
+      return Icons.book_outlined;
   }
 }

@@ -7,11 +7,24 @@ import 'services/audio_handler.dart';
 import 'services/settings_controller.dart';
 import 'services/tts_catalog_service.dart';
 import 'services/tts_service.dart';
+import 'services/document_parser.dart';
+import 'services/epub_parser.dart';
+import 'services/txt_parser.dart';
+import 'services/docx_parser.dart';
+import 'services/html_parser.dart';
+import 'services/mobi_parser.dart';
 import 'ui/library/library_screen.dart';
 import 'ui/onboarding/welcome_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Register document parsers
+  registerParserFactory(BookFormat.epub, const EpubParserFactory());
+  registerParserFactory(BookFormat.txt, const TxtParserFactory());
+  registerParserFactory(BookFormat.docx, const DocxParserFactory());
+  registerParserFactory(BookFormat.html, const HtmlParserFactory());
+  registerParserFactory(BookFormat.mobi, const MobiParserFactory());
 
   final repository = BookRepository();
   await repository.init();

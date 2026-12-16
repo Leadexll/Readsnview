@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/book.dart';
+import '../models/book_format.dart';
 
 class BookRepository extends ChangeNotifier {
   Database? _db;
@@ -31,7 +32,7 @@ class BookRepository extends ChangeNotifier {
     final dbPath = p.join(dir.path, 'readsnview.db');
     _db = await openDatabase(
       dbPath,
-      version: 1,
+      version: 3,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE books(
@@ -39,11 +40,25 @@ class BookRepository extends ChangeNotifier {
             title TEXT NOT NULL,
             path TEXT NOT NULL,
             cover_path TEXT,
+            format TEXT NOT NULL DEFAULT 'pdf',
+            blocks_json TEXT,
             last_word_index INTEGER NOT NULL DEFAULT 0,
             total_words INTEGER NOT NULL DEFAULT 0,
             last_opened_at INTEGER
           )
         ''');
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute(
+            "ALTER TABLE books ADD COLUMN format TEXT NOT NULL DEFAULT 'pdf'",
+          );
+        }
+        if (oldVersion < 3) {
+          await db.execute(
+            "ALTER TABLE books ADD COLUMN blocks_json TEXT",
+          );
+        }
       },
     );
     await _load();
@@ -70,6 +85,7 @@ class BookRepository extends ChangeNotifier {
       id: _uuid.v4(),
       title: name.isEmpty ? 'Untitled' : name,
       path: path,
+      format: bookFormatFromPath(path) ?? BookFormat.pdf,
       lastOpenedAt: DateTime.now(),
     );
     await _db!.insert('books', book.toMap());

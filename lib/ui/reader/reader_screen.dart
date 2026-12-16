@@ -8,18 +8,23 @@ import '../../core/l10n.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/book_repository.dart';
 import '../../models/book.dart';
+import '../../models/book_format.dart';
 import '../../models/word_token.dart';
+import '../../models/content_block.dart';
 import '../../services/language_detector.dart';
 import '../../services/pdf_word_service.dart';
 import '../../services/settings_controller.dart';
-import '../../services/tts_catalog.dart';
-import '../../services/tts_catalog_service.dart';
-import '../../services/tts_service.dart';
-import '../voices/neural_voice_sheet.dart';
-import '../voices/voice_install_sheet.dart';
-import '../voices/voice_picker_sheet.dart';
-import 'reader_controller.dart';
-import 'reader_controls.dart';
+import '../../services/tts_catalog.dart'
+import '../../services/tts_catalog_service.dart'
+import '../../services/tts_service.dart'
+import '../../services/document_parser.dart'
+import '../../services/document_tokenizer.dart'
+import '../voices/neural_voice_sheet.dart'
+import '../voices/voice_install_sheet.dart'
+import '../voices/voice_picker_sheet.dart'
+import 'reader_controller.dart'
+import 'reader_controls.dart'
+import 'rich_document_view.dart'
 
 class ReaderScreen extends StatefulWidget {
   const ReaderScreen({super.key, required this.book});
@@ -55,6 +60,12 @@ class _ReaderScreenState extends State<ReaderScreen>
   // zooms; turned back on by the Current button.
   bool _follow = true;
 
+  // Bumped to force the text reader to re-jump to the current word.
+  int _jumpToken = 0;
+
+  // Parsed document blocks for non-PDF formats.
+  List<ContentBlock> _textBlocks = const [];
+
   // 2-second hold gesture (hold ring) that seeks to a word.
   Offset? _holdPosition;
   ValueNotifier<double>? _holdProgress;
@@ -66,6 +77,9 @@ class _ReaderScreenState extends State<ReaderScreen>
     WidgetsBinding.instance.addObserver(this);
     _reader = ReaderController(book: widget.book);
     _reader.addListener(_onReaderChanged);
+    if (!widget.book.format.isPdf) {
+      unawaited(_loadTextBook());
+    }
   }
 
   @override
@@ -103,21 +117,7 @@ class _ReaderScreenState extends State<ReaderScreen>
           widget.book.lastWordIndex.clamp(0, _reader.words.length - 1);
       _reader.setCurrentWordIndex(start, notify: true);
       _follow = true;
-      // Wire TTS.
-      final tts = context.read<TtsService>();
-      tts.load(
-        words: _reader.words,
-        startWordIndex: start,
-        bookTitle: widget.book.title,
-      );
-      tts.onWordChanged = (index) {
-        _reader.setCurrentWordIndex(index, notify: true);
-        _saveProgress(index);
-        _scrollToCurrentWord();
-      };
-      tts.onFinished = () {
-        _saveProgress(_reader.currentWordIndex);
-      };
+      _wireTts(start);
       if (_reader.words.isEmpty) {
         setState(() {
           _noTextLayer = true;
@@ -175,12 +175,135 @@ class _ReaderScreenState extends State<ReaderScreen>
     }
   }
 
+  /// Wires the TTS service to the reader for the current word list.
+  void _wireTts(int startWordIndex) {
+    final tts = context.read<TtsService>();
+    tts.load(
+      words: _reader.words,
+      startWordIndex: startWordIndex,
+      bookTitle: widget.book.title,
+    );
+    tts.onWordChanged = (index) {
+      _reader.setCurrentWordIndex(index, notify: true);
+      _saveProgress(index);
+      _scrollToCurrentWord();
+    };
+    tts.onFinished = () {
+      _saveProgress(_reader.currentWordIndex);
+    };
+  }
+
+  /// Loads a non-PDF document (TXT/HTML/DOCX/EPUB/MOBI) into word tokens.
+  Future<void> _loadTextBook() async {
+    try {
+      final document =
+          await TextDocumentService.extract(widget.book.path, widget.book.format);
+      final words = TextWordService.tokenize(document.paragraphs);
+      if (!mounted) return;
+      _reader.setWords(words, const {});
+      final start = widget.book.lastWordIndex
+          .clamp(0, words.isEmpty ? 0 : words.length - 1);
+      _reader.setCurrentWordIndex(start, notify: true);
+      _follow = true;
+      _wireTts(start);
+      if (words.isEmpty) {
+        setState(() {
+          _noTextLayer = true;
+          _loadingText = false;
+        });
+      } else {
+        setState(() => _loadingText = false);
+        unawaited(_detectAndApplyVoice(refresh: true));
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingText = false;
+        _textError = '$e';
+      });
+    }
+  }
+
+  void _onTextWordTap(int index) {
+    final tts = context.read<TtsService>();
+    tts.jumpToWord(index);
+    _reader.setCurrentWordIndex(index, notify: true);
+    _saveProgress(index);
+  }
+
+  void _onTextUserScroll() {
+    if (_follow) setState(() => _follow = false);
+  }
+
   void _saveProgress(int index) {
     context.read<BookRepository>().updateProgress(
           widget.book.id,
           lastWordIndex: index,
           totalWords: _reader.words.length,
         );
+  }
+
+  /// Wires the TTS service to the reader for the current word list.
+  void _wireTts(int startWordIndex) {
+    final tts = context.read<TtsService>();
+    tts.load(
+      words: _reader.words,
+      startWordIndex: startWordIndex,
+      bookTitle: widget.book.title,
+    );
+    tts.onWordChanged = (index) {
+      _reader.setCurrentWordIndex(index, notify: true);
+      _saveProgress(index);
+      _scrollToCurrentWord();
+    };
+    tts.onFinished = () {
+      _saveProgress(_reader.currentWordIndex);
+    };
+  }
+
+  /// Loads a non-PDF document (TXT/HTML/DOCX/EPUB/MOBI) into word tokens and blocks.
+  Future<void> _loadTextBook() async {
+    try {
+      final parser = getParserForFormat(widget.book.format);
+      final blocks = await parser.parse(widget.book.path);
+      final words = DocumentTokenizer.tokenize(blocks);
+      if (!mounted) return;
+      _reader.setWords(words, const <int, List<WordToken>>{});
+      final start = widget.book.lastWordIndex
+          .clamp(0, words.isEmpty ? 0 : words.length - 1);
+      _reader.setCurrentWordIndex(start, notify: true);
+      _follow = true;
+      _wireTts(start);
+      if (words.isEmpty) {
+        setState(() {
+          _noTextLayer = true;
+          _loadingText = false;
+        });
+      } else {
+        setState(() {
+          _loadingText = false;
+          _textBlocks = blocks;
+        });
+        unawaited(_detectAndApplyVoice(refresh: true));
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingText = false;
+        _textError = '$e';
+      });
+    }
+  }
+
+  void _onTextWordTap(int index) {
+    final tts = context.read<TtsService>();
+    tts.jumpToWord(index);
+    _reader.setCurrentWordIndex(index, notify: true);
+    _saveProgress(index);
+  }
+
+  void _onTextUserScroll() {
+    if (_follow) setState(() => _follow = false);
   }
 
   String _languageSample(List<WordToken> words) {
@@ -295,6 +418,7 @@ class _ReaderScreenState extends State<ReaderScreen>
   }
 
   void _scrollToCurrentWord({bool force = false}) {
+    if (!widget.book.format.isPdf) return; // Text reader follows itself.
     final word = _reader.currentWord;
     if (word == null) return;
     if (!force && !_follow) return;
@@ -316,7 +440,11 @@ class _ReaderScreenState extends State<ReaderScreen>
 
   void _jumpToCurrent() {
     setState(() => _follow = true);
-    _scrollToCurrentWord(force: true);
+    if (widget.book.format.isPdf) {
+      _scrollToCurrentWord(force: true);
+    } else {
+      setState(() => _jumpToken++);
+    }
   }
 
   void _handleTap(PdfViewerGeneralTapHandlerDetails tap, BuildContext ctx) {
@@ -435,6 +563,7 @@ class _ReaderScreenState extends State<ReaderScreen>
           : null,
       body: Stack(
         children: [
+          if (widget.book.format.isPdf)
           Listener(
             behavior: HitTestBehavior.deferToChild,
             onPointerDown: (e) => _startHold(e.position),
@@ -484,7 +613,17 @@ class _ReaderScreenState extends State<ReaderScreen>
                 },
               ),
             ),
-          ),
+          )
+            else
+              RichDocumentView(
+                blocks: _textBlocks,
+                words: _reader.words,
+                currentWordIndex: _reader.currentWordIndex,
+                follow: _follow,
+                jumpToken: _jumpToken,
+                onWordTap: _onTextWordTap,
+                onUserScroll: _onTextUserScroll,
+              ),
           if (_holdProgress != null)
             Positioned.fill(
               child: IgnorePointer(
@@ -603,11 +742,14 @@ class _ReaderScreenState extends State<ReaderScreen>
     TtsCatalog catalog,
   ) {
     final banners = <Widget>[];
+    final isPdf = widget.book.format.isPdf;
     if (_noTextLayer) {
       banners.add(
         _buildMessageBanner(
           context,
-          context.l10n.noTextLayerBanner,
+          isPdf
+              ? context.l10n.noTextLayerBanner
+              : context.l10n.noReadableText,
           icon: Icons.info_outline,
         ),
       );
@@ -616,7 +758,9 @@ class _ReaderScreenState extends State<ReaderScreen>
       banners.add(
         _buildMessageBanner(
           context,
-          context.l10n.errorReadingPdf(_textError!),
+          isPdf
+              ? context.l10n.errorReadingPdf(_textError!)
+              : context.l10n.errorReadingDocument(_textError!),
           icon: Icons.error_outline,
         ),
       );
