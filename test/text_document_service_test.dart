@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -73,7 +74,7 @@ void main() {
     });
 
     test('image blocks contribute no words', () {
-      const block = ImageBlock(bytes: [], entryPath: 'x.png');
+      final block = ImageBlock(bytes: Uint8List(0), entryPath: 'x.png');
       expect(DocumentTokenizer.tokenize([block]), isEmpty);
     });
 
