@@ -7,7 +7,6 @@ import 'package:html/dom.dart' as dom;
 
 import '../models/content_block.dart';
 import 'document_parser.dart';
-import 'exceptions.dart';
 
 /// HTML file parser factory.
 class HtmlParserFactory implements DocumentParserFactory {
@@ -40,17 +39,10 @@ class HtmlParser implements DocumentParser {
 
     final blocks = <ContentBlock>[];
     final body = doc.body;
-    if (body != null) _walkBlocks(body, []);
+    if (body != null) _walkBlocks(body, blocks);
     if (blocks.isEmpty) {
       final text = _cleanText(doc.documentElement?.text ?? '');
       if (text.isNotEmpty) blocks.add(TextBlock(text: text, sentenceIndex: 0));
-    }
-
-    String? title;
-    final titleElements = doc.getElementsByTagName('title');
-    if (titleElements.isNotEmpty) {
-      final t = _cleanText(titleElements.first.text);
-      if (t.isNotEmpty) {} // title = t; // not used currently
     }
     return blocks;
   }
