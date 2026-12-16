@@ -6,10 +6,24 @@ import 'package:readsnview/models/book_format.dart';
 import 'package:readsnview/models/content_block.dart';
 import 'package:readsnview/services/document_parser.dart';
 import 'package:readsnview/services/document_tokenizer.dart';
+import 'package:readsnview/services/docx_parser.dart';
 import 'package:readsnview/services/epub_parser.dart';
+import 'package:readsnview/services/exceptions.dart';
+import 'package:readsnview/services/html_parser.dart';
+import 'package:readsnview/services/mobi_parser.dart';
 import 'package:readsnview/services/txt_parser.dart';
 
 void main() {
+  // Register parsers so getParserForFormat works in tests (main() does this
+  // for the app; tests need it too).
+  setUpAll(() {
+    registerParserFactory(BookFormat.epub, const EpubParserFactory());
+    registerParserFactory(BookFormat.txt, const TxtParserFactory());
+    registerParserFactory(BookFormat.docx, const DocxParserFactory());
+    registerParserFactory(BookFormat.html, const HtmlParserFactory());
+    registerParserFactory(BookFormat.mobi, const MobiParserFactory());
+  });
+
   group('bookFormatFromPath', () {
     test('maps known extensions', () {
       expect(bookFormatFromPath('a/b/book.pdf'), BookFormat.pdf);
@@ -28,39 +42,47 @@ void main() {
   });
 
   group('DocumentTokenizer.tokenize', () {
-    test('splits words and tracks sentence indices', () {
+    test('splits words and groups by sentence', () {
       final blocks = <ContentBlock>[
-        TextBlock(text: 'Hello world.', sentenceIndex: 0),
-        TextBlock(text: 'How are you?', sentenceIndex: 1),
-        TextBlock(text: 'I am fine.', sentenceIndex: 2),
+        const TextBlock(text: 'Hello world. How are you?', sentenceIndex: 0),
       ];
       final words = DocumentTokenizer.tokenize(blocks);
       expect(words.map((w) => w.text).toList(),
-          ['Hello', 'world.', 'How', 'are', 'you?', 'I', 'am', 'fine.']);
+          ['Hello', 'world.', 'How', 'are', 'you?']);
       expect(List.generate(words.length, (i) => i),
           words.map((w) => w.index).toList());
-      // "Hello world." is sentence 0, "How are you?" is 1, "I am fine." is 2.
+      // 'Hello world.' is sentence 0; 'How are you?' is sentence 1.
       expect(words[0].sentenceIndex, 0);
+      expect(words[1].sentenceIndex, 0);
       expect(words[2].sentenceIndex, 1);
-      expect(words[5].sentenceIndex, 2);
+      expect(words[4].sentenceIndex, 1);
       expect(words.every((w) => w.pageNumber == 1), isTrue);
     });
 
     test('tamil danda ends a sentence', () {
       final blocks = [
-        TextBlock(text: 'வணக்கம் உலகம்.', sentenceIndex: 0),
-        TextBlock(text: 'அடுத்து?', sentenceIndex: 1),
+        const TextBlock(
+            text: 'வணக்கம் உலகம். அடுத்து?', sentenceIndex: 0),
       ];
       final words = DocumentTokenizer.tokenize(blocks);
       expect(words.map((w) => w.text).toList(),
           ['வணக்கம்', 'உலகம்.', 'அடுத்து?']);
       expect(words[0].sentenceIndex, 0);
+      expect(words[1].sentenceIndex, 0);
       expect(words[2].sentenceIndex, 1);
+    });
+
+    test('image blocks contribute no words', () {
+      const block = ImageBlock(bytes: [], entryPath: 'x.png');
+      expect(DocumentTokenizer.tokenize([block]), isEmpty);
     });
 
     test('empty input yields no words', () {
       expect(DocumentTokenizer.tokenize(const []), isEmpty);
-      expect(DocumentTokenizer.tokenize([TextBlock(text: '', sentenceIndex: 0)]), isEmpty);
+      expect(
+          DocumentTokenizer.tokenize(
+              [const TextBlock(text: '', sentenceIndex: 0)]),
+          isEmpty);
     });
   });
 
@@ -77,7 +99,8 @@ void main() {
 
     test('extracts TXT paragraphs', () async {
       final file = File('${dir.path}/book.txt');
-      await file.writeAsString('Para one.\n\nPara two line.\nContinued here.\n');
+      await file.writeAsString(
+          'Para one.\n\nPara two line.\nContinued here.\n');
       final parser = getParserForFormat(BookFormat.txt);
       final blocks = await parser.parse(file.path);
       expect(blocks.length, 2);
@@ -106,15 +129,17 @@ void main() {
       ''');
       final parser = getParserForFormat(BookFormat.html);
       final blocks = await parser.parse(file.path);
-      expect(blocks.any((b) => b is TextBlock && b.text.contains('Heading')), isTrue);
-      expect(blocks.any((b) => b is TextBlock && b.text.contains('First <para>')), isTrue);
-      expect(blocks.any((b) => b is TextBlock && b.text.contains('Second para')), isTrue);
-      expect(blocks.any((b) => b is TextBlock && b.text.contains('evil')), isFalse);
-      expect(blocks.any((b) => b is TextBlock && b.text.contains('menu')), isFalse);
-      expect(blocks.any((b) => b is TextBlock && b.text.contains('color:red')), isFalse);
+      bool has(String s) =>
+          blocks.any((b) => b is TextBlock && b.text.contains(s));
+      expect(has('Heading'), isTrue);
+      expect(has('First <para>'), isTrue);
+      expect(has('Second para'), isTrue);
+      expect(has('evil'), isFalse);
+      expect(has('menu'), isFalse);
+      expect(has('color:red'), isFalse);
     });
 
-    test('extracts DOCX paragraphs and title', () async {
+    test('extracts DOCX paragraphs', () async {
       final archive = Archive()
         ..add(ArchiveFile.string(
           'word/document.xml',
@@ -126,21 +151,17 @@ void main() {
     <w:tbl><w:tr><w:tc><w:p><w:r><w:t>In table.</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
   </w:body>
 </w:document>''',
-        ))
-        ..add(ArchiveFile.string(
-          'docProps/core.xml',
-          '''<?xml version="1.0"?>
-<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">
-  <dc:title>My Doc</dc:title>
-</cp:coreProperties>''',
         ));
       final file = File('${dir.path}/doc.docx');
       await file.writeAsBytes(ZipEncoder().encodeBytes(archive));
 
       final parser = getParserForFormat(BookFormat.docx);
       final blocks = await parser.parse(file.path);
-      // Just verify it parses without error and has some text blocks
-      expect(blocks.any((b) => b is TextBlock && b.text.contains('First paragraph')), isTrue);
+      bool has(String s) =>
+          blocks.any((b) => b is TextBlock && b.text.contains(s));
+      expect(has('First paragraph'), isTrue);
+      expect(has('Second paragraph'), isTrue);
+      expect(has('In table'), isTrue);
     });
 
     test('throws on a non-zip DOCX', () async {
@@ -153,7 +174,7 @@ void main() {
       );
     });
 
-    test('extracts EPUB paragraphs and title', () async {
+    test('extracts EPUB paragraphs', () async {
       final archive = Archive()
         ..add(ArchiveFile.string('mimetype', 'application/epub+zip'))
         ..add(ArchiveFile.string(
@@ -187,9 +208,9 @@ void main() {
 
       final parser = getParserForFormat(BookFormat.epub);
       final blocks = await parser.parse(file.path);
-      // Verify we get text blocks
       final textBlocks = blocks.whereType<TextBlock>().toList();
-      expect(textBlocks.any((b) => b.text.contains('Chapter one text')), isTrue);
+      expect(
+          textBlocks.any((b) => b.text.contains('Chapter one text')), isTrue);
       expect(textBlocks.any((b) => b.text.contains('More text here')), isTrue);
     });
 

@@ -11,6 +11,7 @@ import 'package:xml/extensions/find.dart';
 import '../models/book_format.dart';
 import '../models/content_block.dart';
 import 'document_parser.dart';
+import 'exceptions.dart';
 import 'zip_archive_image_provider.dart';
 
 /// EPUB parser factory.
@@ -247,7 +248,7 @@ class EpubParser implements DocumentParser {
 
   static String _cleanText(String input) {
     return input
-        .replaceAll(RegExp(r'[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]', ' '))
+        .replaceAll(RegExp(r'[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]'), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
   }
@@ -327,11 +328,4 @@ class _EpubItem {
   const _EpubItem({required this.href, required this.mediaType});
   final String href;
   final String mediaType;
-}
-
-class TextDocumentException implements Exception {
-  const TextDocumentException(this.message);
-  final String message;
-  @override
-  String toString() => message;
 }

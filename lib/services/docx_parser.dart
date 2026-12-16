@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -6,6 +7,7 @@ import 'package:xml/xml.dart';
 
 import '../models/content_block.dart';
 import 'document_parser.dart';
+import 'exceptions.dart';
 
 /// DOCX parser factory.
 class DocxParserFactory implements DocumentParserFactory {
@@ -35,10 +37,8 @@ class DocxParser implements DocumentParser {
     }
 
     ArchiveFile? documentEntry;
-    ArchiveFile? coreEntry;
     for (final file in archive.files) {
       if (file.name == 'word/document.xml') documentEntry = file;
-      if (file.name == 'docProps/core.xml') coreEntry = file;
     }
     if (documentEntry == null) {
       throw const TextDocumentException(
@@ -63,18 +63,21 @@ class DocxParser implements DocumentParser {
       for (final child in body.children.whereType<XmlElement>()) {
         switch (child.name.local) {
           case 'p':
-            _addParagraph(child, []);
+            _addParagraph(child, paragraphs);
           case 'tbl':
             for (final p in child.findAllElements('p', namespaceUri: '*')) {
-              _addParagraph(p, []);
+              _addParagraph(p, paragraphs);
             }
           default:
             break;
         }
       }
     }
-    // Note: simplified - full implementation would extract paragraphs properly
-    return [TextBlock(text: 'DOCX support coming soon', sentenceIndex: 0)];
+    if (paragraphs.isEmpty) {
+      throw const TextDocumentException(
+          'No readable text found in this DOCX.');
+    }
+    return paragraphs;
   }
 
   static void _addParagraph(XmlElement paragraph, List<ContentBlock> out) {
@@ -84,7 +87,7 @@ class DocxParser implements DocumentParser {
 
   static String _cleanText(String input) {
     return input
-        .replaceAll(RegExp(r'[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]', ' '))
+        .replaceAll(RegExp(r'[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]'), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
   }
@@ -95,11 +98,4 @@ class DocxParser implements DocumentParser {
     }
     return null;
   }
-}
-
-class TextDocumentException implements Exception {
-  const TextDocumentException(this.message);
-  final String message;
-  @override
-  String toString() => message;
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../models/book_format.dart';
 import '../models/content_block.dart';
 
 /// Abstract interface for parsing a document file into a list of [ContentBlock]s.

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import '../models/content_block.dart';
 import 'document_parser.dart';
+import 'exceptions.dart';
 import 'mobi_text_service.dart';
 
 /// MOBI parser factory.
@@ -57,7 +58,7 @@ class MobiParser implements DocumentParser {
 
   static String _cleanText(String input) {
     return input
-        .replaceAll(RegExp(r'[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]', ' '))
+        .replaceAll(RegExp(r'[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]'), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
   }
@@ -73,11 +74,4 @@ class MobiParser implements DocumentParser {
         .replaceAll('&apos;', "'")
         .replaceAll('&nbsp;', ' ');
   }
-}
-
-class TextDocumentException implements Exception {
-  const TextDocumentException(this.message);
-  final String message;
-  @override
-  String toString() => message;
 }

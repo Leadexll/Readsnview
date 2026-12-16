@@ -14,17 +14,17 @@ import '../../models/content_block.dart';
 import '../../services/language_detector.dart';
 import '../../services/pdf_word_service.dart';
 import '../../services/settings_controller.dart';
-import '../../services/tts_catalog.dart'
-import '../../services/tts_catalog_service.dart'
-import '../../services/tts_service.dart'
-import '../../services/document_parser.dart'
-import '../../services/document_tokenizer.dart'
-import '../voices/unified_voice_sheet.dart'
-import '../voices/voice_install_sheet.dart'
-import '../voices/voice_picker_sheet.dart'
-import 'reader_controller.dart'
-import 'reader_controls.dart'
-import 'rich_document_view.dart'
+import '../../services/tts_catalog.dart';
+import '../../services/tts_catalog_service.dart';
+import '../../services/tts_service.dart';
+import '../../services/document_parser.dart';
+import '../../services/document_tokenizer.dart';
+import '../voices/unified_voice_sheet.dart';
+import '../voices/voice_install_sheet.dart';
+import '../voices/voice_picker_sheet.dart';
+import 'reader_controller.dart';
+import 'reader_controls.dart';
+import 'rich_document_view.dart';
 
 class ReaderScreen extends StatefulWidget {
   const ReaderScreen({super.key, required this.book});
@@ -173,66 +173,6 @@ class _ReaderScreenState extends State<ReaderScreen>
             totalWords: all.length,
           );
     }
-  }
-
-  /// Wires the TTS service to the reader for the current word list.
-  void _wireTts(int startWordIndex) {
-    final tts = context.read<TtsService>();
-    tts.load(
-      words: _reader.words,
-      startWordIndex: startWordIndex,
-      bookTitle: widget.book.title,
-    );
-    tts.onWordChanged = (index) {
-      _reader.setCurrentWordIndex(index, notify: true);
-      _saveProgress(index);
-      _scrollToCurrentWord();
-    };
-    tts.onFinished = () {
-      _saveProgress(_reader.currentWordIndex);
-    };
-  }
-
-  /// Loads a non-PDF document (TXT/HTML/DOCX/EPUB/MOBI) into word tokens.
-  Future<void> _loadTextBook() async {
-    try {
-      final document =
-          await TextDocumentService.extract(widget.book.path, widget.book.format);
-      final words = TextWordService.tokenize(document.paragraphs);
-      if (!mounted) return;
-      _reader.setWords(words, const {});
-      final start = widget.book.lastWordIndex
-          .clamp(0, words.isEmpty ? 0 : words.length - 1);
-      _reader.setCurrentWordIndex(start, notify: true);
-      _follow = true;
-      _wireTts(start);
-      if (words.isEmpty) {
-        setState(() {
-          _noTextLayer = true;
-          _loadingText = false;
-        });
-      } else {
-        setState(() => _loadingText = false);
-        unawaited(_detectAndApplyVoice(refresh: true));
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _loadingText = false;
-        _textError = '$e';
-      });
-    }
-  }
-
-  void _onTextWordTap(int index) {
-    final tts = context.read<TtsService>();
-    tts.jumpToWord(index);
-    _reader.setCurrentWordIndex(index, notify: true);
-    _saveProgress(index);
-  }
-
-  void _onTextUserScroll() {
-    if (_follow) setState(() => _follow = false);
   }
 
   void _saveProgress(int index) {

@@ -1,7 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import '../models/content_block.dart';
 import 'document_parser.dart';
+import 'exceptions.dart';
 
 /// Plain text file parser factory.
 class TxtParserFactory implements DocumentParserFactory {
@@ -31,7 +34,7 @@ class TxtParser implements DocumentParser {
   static List<String> _splitParagraphs(String text) {
     final normalized = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
     final paragraphs = <String>[];
-    for (final block in text.split(RegExp(r'\n[ \t]*\n'))) {
+    for (final block in normalized.split(RegExp(r'\n[ \t]*\n'))) {
       final cleaned = _cleanText(block);
       if (cleaned.isNotEmpty) paragraphs.add(cleaned);
     }
@@ -40,7 +43,7 @@ class TxtParser implements DocumentParser {
 
   static String _cleanText(String input) {
     return input
-        .replaceAll(RegExp(r'[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]', ' '))
+        .replaceAll(RegExp(r'[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]'), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
   }
@@ -60,11 +63,4 @@ class TxtParser implements DocumentParser {
       return String.fromCharCodes(slice);
     }
   }
-}
-
-class TextDocumentException implements Exception {
-  const TextDocumentException(this.message);
-  final String message;
-  @override
-  String toString() => message;
 }

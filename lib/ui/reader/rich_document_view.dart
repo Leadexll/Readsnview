@@ -3,8 +3,6 @@ import 'package:flutter/rendering.dart';
 
 import '../../models/word_token.dart';
 import '../../models/content_block.dart';
-import '../../services/zip_archive_image_provider.dart';
-import 'sentence_highlight.dart';
 
 /// Flow-style reader for text documents (EPUB/DOCX/HTML/TXT/MOBI).
 ///
@@ -17,6 +15,7 @@ class RichDocumentView extends StatefulWidget {
   const RichDocumentView({
     super.key,
     required this.blocks,
+    required this.words,
     required this.currentWordIndex,
     required this.follow,
     required this.jumpToken,
@@ -25,6 +24,10 @@ class RichDocumentView extends StatefulWidget {
   });
 
   final List<ContentBlock> blocks;
+
+  /// The tokenized words for the whole document (from [DocumentTokenizer]).
+  /// Rendering and highlighting index into this list.
+  final List<WordToken> words;
   final int currentWordIndex;
 
   /// When true the view keeps the dictating sentence on screen.
@@ -73,7 +76,7 @@ class _RichDocumentViewState extends State<RichDocumentView> {
   @override
   void didUpdateWidget(covariant RichDocumentView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.blocks, widget.blocks)) {
+    if (!identical(oldWidget.words, widget.words)) {
       _rebuildSentences();
       _lastFollowedSentence = -1;
     }
@@ -97,7 +100,7 @@ class _RichDocumentViewState extends State<RichDocumentView> {
     _sentenceStartIndices.clear();
     _sentenceContexts.clear();
 
-    final words = _extractWords();
+    final words = widget.words;
     var i = 0;
     while (i < words.length) {
       final sentence = words[i].sentenceIndex;
@@ -110,12 +113,6 @@ class _RichDocumentViewState extends State<RichDocumentView> {
       _sentenceTexts.add(group.map((w) => w.text).join(' '));
       _sentenceStartIndices.add(group.first.index);
     }
-  }
-
-  List<WordToken> _extractWords() {
-    // This would come from the tokenizer in practice
-    // For now return empty - the actual words come from the tokenizer service
-    return const [];
   }
 
   int _sentencePositionFor(int wordIndex) {
@@ -362,6 +359,6 @@ class _SentenceViewState extends State<_SentenceView> {
             .bodyLarge
             ?.copyWith(fontSize: 18, height: 1.5),
       ),
-    )
+    );
   }
 }

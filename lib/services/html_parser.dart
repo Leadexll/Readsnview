@@ -1,10 +1,13 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:html/parser.dart' as html_parser;
 import 'package:html/dom.dart' as dom;
 
 import '../models/content_block.dart';
 import 'document_parser.dart';
+import 'exceptions.dart';
 
 /// HTML file parser factory.
 class HtmlParserFactory implements DocumentParserFactory {
@@ -108,7 +111,7 @@ class HtmlParser implements DocumentParser {
 
   static String _cleanText(String input) {
     return input
-        .replaceAll(RegExp(r'[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]', ' '))
+        .replaceAll(RegExp(r'[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]'), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
   }
@@ -140,11 +143,4 @@ class HtmlParser implements DocumentParser {
       return String.fromCharCodes(slice);
     }
   }
-}
-
-class TextDocumentException implements Exception {
-  const TextDocumentException(this.message);
-  final String message;
-  @override
-  String toString() => message;
 }
