@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import 'data/book_repository.dart';
 import 'l10n/gen/app_localizations.dart';
 import 'services/audio_handler.dart';
+import 'services/cloud_tts_service.dart';
+import 'services/cloud_voice_settings.dart';
 import 'services/settings_controller.dart';
 import 'services/tts_catalog_service.dart';
 import 'services/tts_service.dart';
@@ -32,6 +34,15 @@ Future<void> main() async {
   final settings = SettingsController();
   await settings.init();
 
+  // Initialize cloud voice settings (secure API key storage)
+  final cloudVoiceSettings = CloudVoiceSettings();
+  await cloudVoiceSettings.init();
+
+  // Initialize cloud TTS service with stored API keys
+  final cloudTtsService = CloudTtsService(
+    googleApiKey: cloudVoiceSettings.googleApiKey,
+  );
+
   final audioHandler = await initAudioService();
   final ttsService = TtsService(audioHandler: audioHandler);
   await ttsService.init();
@@ -44,6 +55,8 @@ Future<void> main() async {
     ttsService: ttsService,
     settings: settings,
     catalogService: catalogService,
+    cloudVoiceSettings: cloudVoiceSettings,
+    cloudTtsService: cloudTtsService,
   ));
 }
 
@@ -54,12 +67,16 @@ class ReadsnViewApp extends StatelessWidget {
     required this.ttsService,
     required this.settings,
     required this.catalogService,
+    required this.cloudVoiceSettings,
+    required this.cloudTtsService,
   });
 
   final BookRepository repository;
   final TtsService ttsService;
   final SettingsController settings;
   final TtsCatalogService catalogService;
+  final CloudVoiceSettings cloudVoiceSettings;
+  final CloudTtsService cloudTtsService;
 
   @override
   Widget build(BuildContext context) {
@@ -69,6 +86,8 @@ class ReadsnViewApp extends StatelessWidget {
         ChangeNotifierProvider.value(value: ttsService),
         ChangeNotifierProvider.value(value: settings),
         ChangeNotifierProvider.value(value: catalogService),
+        ChangeNotifierProvider.value(value: cloudVoiceSettings),
+        Provider.value(value: cloudTtsService),
       ],
       child: Consumer<SettingsController>(
         builder: (context, settings, _) {

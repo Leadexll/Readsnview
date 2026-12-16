@@ -55,6 +55,7 @@ class SettingsController extends ChangeNotifier {
   static const String _voiceChoicesKey = 'voice_choices';
   static const String _themeModeKey = 'theme_mode';
   static const String _neuralVoiceSidsKey = 'neural_voice_sids';
+  static const String _cloudVoicesKey = 'cloud_voices';
   static const int _maxRecentLanguages = 8;
 
   SharedPreferences? _prefs;
@@ -66,6 +67,7 @@ class SettingsController extends ChangeNotifier {
   final Set<String> _dismissedBanners = {};
   final Map<String, VoiceChoice> _choices = {};
   final Map<String, int> _neuralVoiceSids = {};
+  final Map<String, String> _cloudVoices = {}; // languageCode -> voiceName
 
   Locale? get locale {
     switch (_appLocale) {
@@ -166,6 +168,25 @@ class SettingsController extends ChangeNotifier {
       }
     }
 
+    _cloudVoices.clear();
+    final rawCloudVoices = prefs.getString(_cloudVoicesKey);
+    if (rawCloudVoices != null && rawCloudVoices.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawCloudVoices);
+        if (decoded is Map) {
+          for (final entry in decoded.entries) {
+            final voiceName = '${entry.value}';
+            final code = languageSubtag('${entry.key}');
+            if (voiceName.isNotEmpty && code.isNotEmpty) {
+              _cloudVoices[code] = voiceName;
+            }
+          }
+        }
+      } catch (_) {
+        // Ignore corrupted preferences and start fresh.
+      }
+    }
+
     notifyListeners();
   }
 
@@ -227,6 +248,42 @@ class SettingsController extends ChangeNotifier {
     final prefs = _prefs;
     if (prefs != null) {
       await prefs.setString(_neuralVoiceSidsKey, jsonEncode(_neuralVoiceSids));
+    }
+    notifyListeners();
+  }
+
+  /// Selected cloud voice for [languageCode], or null if using bundled/system.
+  String? selectedCloudVoiceFor(String languageCode) {
+    final code = languageSubtag(languageCode);
+    if (code.isEmpty) return null;
+    return _cloudVoices[code];
+  }
+
+  /// Whether the user has selected a cloud voice for [languageCode].
+  bool isUsingCloudVoice(String languageCode) {
+    return selectedCloudVoiceFor(languageCode) != null;
+  }
+
+  Future<void> setCloudVoiceFor(String languageCode, String voiceName) async {
+    final code = languageSubtag(languageCode);
+    if (code.isEmpty) return;
+    if (_cloudVoices[code] == voiceName) return;
+    _cloudVoices[code] = voiceName;
+    final prefs = _prefs;
+    if (prefs != null) {
+      await prefs.setString(_cloudVoicesKey, jsonEncode(_cloudVoices));
+    }
+    notifyListeners();
+  }
+
+  Future<void> clearCloudVoiceFor(String languageCode) async {
+    final code = languageSubtag(languageCode);
+    if (code.isEmpty) return;
+    if (!_cloudVoices.containsKey(code)) return;
+    _cloudVoices.remove(code);
+    final prefs = _prefs;
+    if (prefs != null) {
+      await prefs.setString(_cloudVoicesKey, jsonEncode(_cloudVoices));
     }
     notifyListeners();
   }

@@ -19,7 +19,7 @@ import '../../services/tts_catalog_service.dart'
 import '../../services/tts_service.dart'
 import '../../services/document_parser.dart'
 import '../../services/document_tokenizer.dart'
-import '../voices/neural_voice_sheet.dart'
+import '../voices/unified_voice_sheet.dart'
 import '../voices/voice_install_sheet.dart'
 import '../voices/voice_picker_sheet.dart'
 import 'reader_controller.dart'
@@ -928,7 +928,7 @@ class _ReaderScreenState extends State<ReaderScreen>
   Future<void> _pickVoice(BuildContext context) async {
     final code = _detectedLanguage?.code;
     if (_isNeuralLanguage(code)) {
-      await showNeuralVoiceSheet(context, languageCode: code!);
+      await showUnifiedVoiceSheet(context, languageCode: code!);
       return;
     }
     await showVoicePicker(

@@ -218,6 +218,12 @@ class NeuralTtsEngine {
     await _player.play();
   }
 
+  /// Plays an arbitrary audio file (used for cloud TTS playback).
+  Future<void> playFile(String path) async {
+    await _player.setFilePath(path);
+    await _player.play();
+  }
+
   Future<void> pause() async {
     try {
       await _player.pause();

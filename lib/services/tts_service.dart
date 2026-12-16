@@ -1,11 +1,15 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../models/word_token.dart';
 import 'audio_handler.dart';
+import 'cloud_tts_service.dart';
 import 'language_names.dart';
 import 'neural_tts_engine.dart';
 
@@ -49,6 +53,15 @@ class TtsService extends ChangeNotifier {
   bool get isNeuralConfigured =>
       _neuralLanguage == 'en' || _neuralLanguage == 'ta';
   String? get neuralError => _neural.lastError;
+
+  // Cloud voice configuration
+  String _cloudLanguage = '';
+  String _cloudVoiceName = '';
+  String _cloudProviderId = '';
+  CloudTtsService? _cloudTts;
+
+  bool get isCloudConfigured =>
+      _cloudLanguage.isNotEmpty && _cloudVoiceName.isNotEmpty;
 
   bool _hasWordProgress = false;
   Timer? _fallbackTimer;
@@ -163,6 +176,44 @@ class TtsService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Configures a cloud TTS voice for [languageCode].
+  ///
+  /// [voiceName] is the provider-specific voice identifier (e.g., 'en-US-Neural2-A').
+  /// [providerId] identifies the cloud provider (e.g., 'google').
+  void configureCloudVoice({
+    required String languageCode,
+    required String voiceName,
+    required String providerId,
+    CloudTtsService? cloudTts,
+  }) {
+    final code = languageSubtag(languageCode);
+    if (code != 'en' && code != 'ta') {
+      _cloudLanguage = '';
+      notifyListeners();
+      return;
+    }
+    if (_cloudLanguage == code &&
+        _cloudVoiceName == voiceName &&
+        _cloudProviderId == providerId) {
+      return;
+    }
+    _cloudLanguage = code;
+    _cloudVoiceName = voiceName;
+    _cloudProviderId = providerId;
+    if (cloudTts != null) {
+      _cloudTts = cloudTts;
+    }
+    notifyListeners();
+  }
+
+  void disableCloudVoice() {
+    if (_cloudLanguage.isEmpty) return;
+    _cloudLanguage = '';
+    _cloudVoiceName = '';
+    _cloudProviderId = '';
+    notifyListeners();
+  }
+
   /// Kicks off asset copy + model warm-up in the background.
   Future<void> prewarmNeural() async {
     if (!isNeuralConfigured || preparing) return;
@@ -189,7 +240,9 @@ class TtsService extends ChangeNotifier {
     _setState(TtsState.playing);
     _updateMediaSession();
 
-    if (isNeuralConfigured) {
+    if (isCloudConfigured) {
+      await _playCloud(session);
+    } else if (isNeuralConfigured) {
       await _playNeural(session);
     } else {
       await _speakSystemLoop(session);
@@ -366,6 +419,89 @@ class TtsService extends ChangeNotifier {
   bool _fallbackToSystem() {
     _neuralLanguage = '';
     return true;
+  }
+
+  Future<void> _playCloud(int session) async {
+    if (_cloudTts == null) {
+      // Cloud TTS not configured; fall back to system.
+      await _speakSystemLoop(session);
+      return;
+    }
+
+    // Map language code to provider language code
+    final languageCode = _cloudLanguage == 'en' ? 'en-US' : 'ta-IN';
+
+    while (session == _session && _state == TtsState.playing) {
+      if (_currentWordIndex >= _words.length) break;
+      final chunk = _currentChunk();
+      if (chunk.isEmpty) break;
+      final text = chunk.map((w) => w.text).join(' ');
+
+      Uint8List audioBytes;
+      try {
+        audioBytes = await _cloudTts!.synthesize(
+          providerId: _cloudProviderId,
+          text: text,
+          languageCode: languageCode,
+          voiceName: _cloudVoiceName,
+          speed: _uiSpeed,
+        );
+      } catch (e) {
+        debugPrint('Cloud TTS error: $e');
+        // Fall back to system engine.
+        _fallbackToCloudError();
+        await _speakSystemLoop(session);
+        return;
+      }
+      if (session != _session || _state != TtsState.playing) return;
+
+      // Play the audio using just_audio via NeuralTtsEngine's player
+      // For now, we'll use a simpler approach: write to temp file and play
+      try {
+        await _playCloudAudio(audioBytes, chunk, session);
+      } catch (e) {
+        debugPrint('Cloud audio playback error: $e');
+        _fallbackToCloudError();
+        await _speakSystemLoop(session);
+        return;
+      }
+      if (session != _session || _state != TtsState.playing) return;
+
+      _currentWordIndex = chunk.last.index + 1;
+      onWordChanged?.call(_currentWordIndex);
+      notifyListeners();
+    }
+
+    if (session == _session && _state == TtsState.playing) {
+      _setState(TtsState.stopped);
+      _updateMediaSession(paused: true);
+      onFinished?.call();
+    }
+  }
+
+  Future<void> _playCloudAudio(
+    Uint8List audioBytes,
+    List<WordToken> chunk,
+    int session,
+  ) async {
+    // Write audio to temp file and play with just_audio
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/readsnview_cloud_${DateTime.now().millisecondsSinceEpoch}.wav');
+    await file.writeAsBytes(audioBytes);
+
+    // Use the neural engine's player for playback
+    await _neural.playFile(file.path);
+
+    // Clean up temp file
+    try {
+      await file.delete();
+    } catch (_) {}
+  }
+
+  void _fallbackToCloudError() {
+    _cloudLanguage = '';
+    _cloudVoiceName = '';
+    _cloudProviderId = '';
   }
 
   Future<void> _speakSystemLoop(int session) async {
