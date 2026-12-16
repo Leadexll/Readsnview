@@ -6,13 +6,10 @@ import 'package:archive/archive.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'package:html/dom.dart' as dom;
 import 'package:xml/xml.dart';
-import 'package:xml/extensions/find.dart';
 
-import '../models/book_format.dart';
 import '../models/content_block.dart';
 import 'document_parser.dart';
 import 'exceptions.dart';
-import 'zip_archive_image_provider.dart';
 
 /// EPUB parser factory.
 class EpubParserFactory implements DocumentParserFactory {
@@ -127,7 +124,7 @@ class EpubParser implements DocumentParser {
         // Add a paragraph break between chapters
         blocks.add(const TextBlock(text: '', sentenceIndex: -1, style: null));
       }
-      blocks.addAll(chapter.blocks);
+      blocks.addAll(chapter);
     }
 
     if (blocks.isEmpty) {

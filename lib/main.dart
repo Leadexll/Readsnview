@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import 'data/book_repository.dart';
 import 'l10n/gen/app_localizations.dart';
+import 'models/book_format.dart';
 import 'services/audio_handler.dart';
 import 'services/cloud_tts_service.dart';
 import 'services/cloud_voice_settings.dart';

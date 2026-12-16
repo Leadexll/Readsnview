@@ -300,7 +300,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     if (_isNeuralLanguage(code)) {
       // Bundled offline voice: no system catalog check needed.
       tts.configureNeural(
-        language: code!,
+        languageCode: code!,
         sid: settings.neuralVoiceSidFor(code),
       );
       unawaited(tts.prewarmNeural());
@@ -519,8 +519,8 @@ class _ReaderScreenState extends State<ReaderScreen>
               controller: _pdfController,
               params: PdfViewerParams(
                 backgroundColor: _readerBackground(themeMode),
-                // Whole page visible, freely pannable and pinch-zoomable.
-                paging: false,
+                // Continuous free scroll (paging defaults to null = no snap),
+                // freely pannable and pinch-zoomable.
                 panEnabled: true,
                 scaleEnabled: true,
                 sizeDelegateProvider: _sizeDelegate,

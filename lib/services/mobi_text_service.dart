@@ -3,6 +3,9 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:math' as math;
 
+/// Character encoding selected from the MOBI EXTH record (0x1005).
+enum _Encoding { cp1252, utf8 }
+
 /// Minimal, best-effort MOBI (PalmDB / PalmDOC) reader.
 ///
 /// Supports the common unencrypted layouts:

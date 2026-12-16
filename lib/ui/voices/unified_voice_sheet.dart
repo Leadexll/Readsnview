@@ -82,7 +82,7 @@ Future<void> showUnifiedVoiceSheet(
                           Navigator.of(ctx).pop();
                           await settings.setCloudVoiceFor(code, voiceName);
                           tts.configureCloudVoice(
-                            language: code,
+                            languageCode: code,
                             voiceName: voiceName,
                             providerId: 'google',
                           );
@@ -113,7 +113,8 @@ Future<void> showUnifiedVoiceSheet(
                 subtitle: l10n.cloudVoiceBundledSectionSubtitle,
               ),
               const SizedBox(height: Spacing.sm),
-              for (final (sid, key) in _neuralVoices[code] ?? const [])
+              // code is 'en' or 'ta' here (guarded above), so the list exists.
+              for (final (sid, key) in _neuralVoices[code]!)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(_getVoiceLabel(ctx, key)),
@@ -128,7 +129,7 @@ Future<void> showUnifiedVoiceSheet(
                     Navigator.of(ctx).pop();
                     await settings.setNeuralVoiceSid(code, sid);
                     await settings.clearCloudVoiceFor(code);
-                    tts.configureNeural(language: code, sid: sid);
+                    tts.configureNeural(languageCode: code, sid: sid);
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(content: Text(l10n.voiceUpdated)),
                     );

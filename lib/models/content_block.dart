@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 /// A block of content in a document. Either text (with sentence index for TTS)
