@@ -13,6 +13,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Cache bundled voice weights
+        uses: actions/cache@v4
+        with:
+          path: assets/tts
+          key: tts-weights-kokoro-int8-en-v0_19-ta-rasa-female-v1
+
+      - name: Fetch bundled voice weights
+        run: bash tool/fetch_tts_models.sh
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:

@@ -11,7 +11,7 @@ class Spacing {
 }
 
 /// App reading themes.
-enum AppThemeMode { light, dark, sepia, trueBlack }
+enum AppThemeMode { light, blackWhite, dark, sepia, trueBlack }
 
 class AppTheme {
   static const _seed = Color(0xFF3D6B5C); // calm green-teal for reading
@@ -69,6 +69,34 @@ class AppTheme {
     return _base(scheme);
   }
 
+  static ThemeData blackWhite() {
+    final scheme = ColorScheme.fromSeed(
+      seedColor: Colors.black,
+      brightness: Brightness.light,
+    ).copyWith(
+      primary: Colors.black,
+      onPrimary: Colors.white,
+      secondary: Colors.black,
+      onSecondary: Colors.white,
+      secondaryContainer: const Color(0xFFEDEDED),
+      onSecondaryContainer: Colors.black,
+      tertiary: Colors.black,
+      onTertiary: Colors.white,
+      surface: Colors.white,
+      onSurface: Colors.black,
+      onSurfaceVariant: const Color(0xFF333333),
+      surfaceContainerLowest: Colors.white,
+      surfaceContainerLow: Colors.white,
+      surfaceContainer: const Color(0xFFF2F2F2),
+      surfaceContainerHigh: const Color(0xFFE9E9E9),
+      surfaceContainerHighest: const Color(0xFFE0E0E0),
+      outline: Colors.black,
+      outlineVariant: const Color(0xFFBDBDBD),
+      surfaceTint: Colors.transparent,
+    );
+    return _base(scheme).copyWith(scaffoldBackgroundColor: Colors.white);
+  }
+
   static ThemeData dark() {
     final scheme = ColorScheme.fromSeed(
       seedColor: _seed,
@@ -100,19 +128,27 @@ class AppTheme {
 
   static ThemeData trueBlack() {
     const bg = Color(0xFF000000);
-    const surface = Color(0xFF0A0A0A);
-    const on = Color(0xFFE6E1D8);
+    const surface = Color(0xFF000000);
+    const on = Color(0xFFFFFFFF);
     final scheme = ColorScheme.fromSeed(
       seedColor: _seed,
       brightness: Brightness.dark,
     ).copyWith(
       surface: surface,
       onSurface: on,
+      onSurfaceVariant: const Color(0xFFE0E0E0),
       surfaceContainerLowest: bg,
-      surfaceContainerLow: const Color(0xFF0E0E0E),
-      surfaceContainer: const Color(0xFF141414),
-      primary: const Color(0xFF8CCBB8),
-      onPrimary: const Color(0xFF00382B),
+      surfaceContainerLow: const Color(0xFF0B0B0B),
+      surfaceContainer: const Color(0xFF151515),
+      surfaceContainerHigh: const Color(0xFF1F1F1F),
+      surfaceContainerHighest: const Color(0xFF292929),
+      primary: Colors.white,
+      onPrimary: Colors.black,
+      secondary: Colors.white,
+      onSecondary: Colors.black,
+      outline: const Color(0xFFFFFFFF),
+      outlineVariant: const Color(0xFF444444),
+      surfaceTint: Colors.transparent,
     );
     return _base(scheme).copyWith(scaffoldBackgroundColor: bg);
   }

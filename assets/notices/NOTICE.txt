@@ -1,0 +1,26 @@
+ReadsnView bundles offline neural voices. The app works fully offline; the
+weights are shipped inside the APK (fetched at build time, not at runtime).
+
+English - Kokoro 82M (int8)
+  Source : https://github.com/k2-fsa/sherpa-onnx (tts-models/kokoro-int8-en-v0_19)
+  Model  : Kokoro-82M by hexgrad
+  License: Apache License 2.0
+  Voices : am_michael (en-US male), bm_george (en-GB male)
+
+Tamil - Piper ta_IN-rasa_female-medium
+  Source : https://huggingface.co/tinisoft/piper-ta_IN-rasa_female-medium
+  Dataset: Rasa Tamil speech corpus
+  License: Creative Commons Attribution 4.0 (CC-BY-4.0)
+  Voice  : single female Tamil speaker, 22.05 kHz
+
+Phonemization
+  piper_phonemize (k2-fsa) and eSpeak NG data
+  License: GPL-3.0 (eSpeak NG data is GPL-3.0)
+  Note   : This build is distributed for personal, non-commercial sideloading.
+           If you intend to redistribute ReadsnView commercially, review the
+           GPL-3.0 obligations for piper_phonemize/eSpeak NG first.
+
+Text-to-speech runtime
+  sherpa-onnx (Apache-2.0), just_audio (MIT), audio_service (MIT).
+
+Full license texts are available from the upstream projects above.

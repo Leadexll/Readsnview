@@ -188,6 +188,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   final l10n = context.l10n;
                   final label = switch (mode) {
                     AppThemeMode.light => l10n.themeLight,
+                    AppThemeMode.blackWhite => l10n.themeBlackWhite,
                     AppThemeMode.dark => l10n.themeDark,
                     AppThemeMode.sepia => l10n.themeSepia,
                     AppThemeMode.trueBlack => l10n.themeTrueBlack,

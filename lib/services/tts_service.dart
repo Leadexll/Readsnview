@@ -1,28 +1,37 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
 import '../models/word_token.dart';
 import 'audio_handler.dart';
+import 'language_names.dart';
+import 'neural_tts_engine.dart';
 
 enum TtsState { stopped, playing, paused }
 
-/// Wraps flutter_tts and exposes word-progress events aligned to our
-/// [WordToken] list.
+/// Plays a word-token stream through either the bundled offline neural voices
+/// (English / Tamil) or the system flutter_tts engine.
+///
+/// Neural voices are synthesized sentence-by-sentence in a worker isolate
+/// (see [NeuralTtsEngine]) and played back with just_audio, so diagnostics and
+/// the media session behave exactly like the system path.
 class TtsService extends ChangeNotifier {
-  TtsService({required this.audioHandler});
+  TtsService({
+    required this.audioHandler,
+    NeuralTtsEngine? neural,
+  }) : _neural = neural ?? NeuralTtsEngine();
 
   final ReadsnViewAudioHandler audioHandler;
+  final NeuralTtsEngine _neural;
   final FlutterTts _tts = FlutterTts();
 
   TtsState _state = TtsState.stopped;
   TtsState get state => _state;
 
-  double _rate =
-      0.5; // flutter_tts uses 0.0-1.0 on Android; we map from 0.5x-2x.
-  double get speed => _uiSpeed;
   double _uiSpeed = 1.0;
+  double get speed => _uiSpeed;
 
   List<WordToken> _words = const [];
   int _currentWordIndex = 0;
@@ -34,9 +43,15 @@ class TtsService extends ChangeNotifier {
           : null;
 
   String _bookTitle = '';
+  String _neuralLanguage = '';
+  int _neuralSid = 6;
+  bool preparing = false;
+  bool get isNeuralConfigured =>
+      _neuralLanguage == 'en' || _neuralLanguage == 'ta';
+  String? get neuralError => _neural.lastError;
+
   bool _hasWordProgress = false;
   Timer? _fallbackTimer;
-  bool _chunkCancelled = false;
   int _session = 0;
 
   // Callbacks for the reader.
@@ -44,35 +59,17 @@ class TtsService extends ChangeNotifier {
   void Function()? onFinished;
 
   Future<void> init() async {
-    // We chain chunks manually from the completion handler.
-    await _tts.awaitSpeakCompletion(false);
-    await _tts.setSpeechRate(_rate);
+    // Keep chaining in our own hands: completion events must not (re)start
+    // playback; the awaited speak call drives the loop.
+    await _tts.awaitSpeakCompletion(true);
+    await _tts.setSpeechRate(0.5);
     await _tts.setPitch(1.0);
 
     _tts.setStartHandler(() {
-      _setState(TtsState.playing);
+      if (_state != TtsState.paused) _setState(TtsState.playing);
     });
-    _tts.setCompletionHandler(() {
-      // Chunk completed; advance to next chunk if we are still playing.
-      if (_chunkCancelled) return;
-      if (_state != TtsState.playing) return;
-      final nextIndex = _chunkEndWordIndex + 1;
-      if (nextIndex < _words.length) {
-        _currentWordIndex = nextIndex;
-        onWordChanged?.call(_currentWordIndex);
-        notifyListeners();
-        // Speak next chunk asynchronously.
-        _speakFromCurrent();
-      } else {
-        _fallbackTimer?.cancel();
-        _setState(TtsState.stopped);
-        onFinished?.call();
-      }
-    });
-    _tts.setCancelHandler(() {
-      _fallbackTimer?.cancel();
-      // Don't force stopped here; pause/stop handle state explicitly.
-    });
+    _tts.setCompletionHandler(() {});
+    _tts.setCancelHandler(() {});
     _tts.setPauseHandler(() {
       _fallbackTimer?.cancel();
       _setState(TtsState.paused);
@@ -82,9 +79,7 @@ class TtsService extends ChangeNotifier {
     });
     _tts.setErrorHandler((msg) {
       _fallbackTimer?.cancel();
-      if (_state == TtsState.playing) {
-        _setState(TtsState.stopped);
-      }
+      if (_state == TtsState.playing) _setState(TtsState.stopped);
     });
 
     // Word progress callback (Android). Offsets refer to the utterance string.
@@ -115,9 +110,8 @@ class TtsService extends ChangeNotifier {
 
   Future<void> setSpeed(double uiSpeed) async {
     _uiSpeed = uiSpeed.clamp(0.5, 2.0);
-    // Map 0.5x-2.0x to flutter_tts Android range roughly 0.25-1.0.
-    _rate = (_uiSpeed / 2.0).clamp(0.1, 1.0);
-    await _tts.setSpeechRate(_rate);
+    // Map 0.5x-2.0x to the flutter_tts Android range roughly 0.25-1.0.
+    await _tts.setSpeechRate((_uiSpeed / 2.0).clamp(0.1, 1.0));
     notifyListeners();
   }
 
@@ -145,54 +139,70 @@ class TtsService extends ChangeNotifier {
     await _tts.setLanguage(tag);
   }
 
+  /// Enables the bundled neural voice for [languageCode] ('en'/'ta').
+  ///
+  /// [sid] is the speaker id (Kokoro 6 = am_michael US male, 9 = bm_george
+  /// UK male; Tamil 0). Disabled languages fall back to the system engine.
+  void configureNeural({required String languageCode, required int sid}) {
+    final code = languageSubtag(languageCode);
+    if (code != 'en' && code != 'ta') {
+      _neuralLanguage = '';
+      notifyListeners();
+      return;
+    }
+    final normalizedSid = code == 'en' ? sid : 0;
+    if (_neuralLanguage == code && _neuralSid == normalizedSid) return;
+    _neuralLanguage = code;
+    _neuralSid = normalizedSid;
+    notifyListeners();
+  }
+
+  void disableNeural() {
+    if (_neuralLanguage.isEmpty) return;
+    _neuralLanguage = '';
+    notifyListeners();
+  }
+
+  /// Kicks off asset copy + model warm-up in the background.
+  Future<void> prewarmNeural() async {
+    if (!isNeuralConfigured || preparing) return;
+    preparing = true;
+    notifyListeners();
+    try {
+      await _neural.ensureReady();
+    } catch (_) {
+      // Stay quiet; playback will surface the error later.
+    } finally {
+      preparing = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> play() async {
     if (_words.isEmpty) return;
     _session++;
-    _chunkCancelled = true; // cancel any in-flight completion handling
-    await _stopSpeakingInternal();
-    _chunkCancelled = false;
-    _setState(TtsState.playing);
-    _hasWordProgress = false;
-    await _speakFromCurrent();
-    _updateMediaSession();
-  }
-
-  int _chunkEndWordIndex = 0;
-
-  Future<void> _speakFromCurrent() async {
-    if (_state != TtsState.playing) return;
-    if (_currentWordIndex >= _words.length) {
-      _setState(TtsState.stopped);
-      onFinished?.call();
-      return;
-    }
-    final chunk = _currentChunk();
-    _chunkEndWordIndex = chunk.last.index;
-    final utterance = chunk.map((w) => w.text).join(' ');
-    _chunkWordOffsets = _computeWordOffsets(chunk, utterance);
-
-    _startFallbackTimer(chunk);
-
     final session = _session;
-    await _tts.speak(utterance);
-    // If awaitSpeakCompletion is true, we get here after chunk finishes.
-    // The completion handler also fires; guard with session/cancel.
+    _fallbackTimer?.cancel();
+    await _stopSpeakingInternal();
     if (session != _session) return;
-  }
+    _hasWordProgress = false;
+    _setState(TtsState.playing);
+    _updateMediaSession();
 
-  List<_WordOffset> _chunkWordOffsets = const [];
+    if (isNeuralConfigured) {
+      await _playNeural(session);
+    } else {
+      await _speakSystemLoop(session);
+    }
+  }
 
   List<WordToken> _currentChunk() {
-    final start = _currentWordIndex;
-    final endSentence = _words[start].sentenceIndex;
+    final start = _currentWordIndex.clamp(0, _words.length - 1);
+    final sentence = _words[start].sentenceIndex;
     final chunk = <WordToken>[];
-    for (var i = start; i < _words.length && chunk.length < 60; i++) {
+    for (var i = start; i < _words.length && chunk.length < 80; i++) {
+      if (_words[i].sentenceIndex != sentence) break;
       chunk.add(_words[i]);
-      // Stop after finishing the current sentence (and a bit of next) to keep
-      // utterances responsive for prev/next.
-      if (_words[i].sentenceIndex > endSentence && chunk.length >= 5) {
-        break;
-      }
     }
     return chunk.isEmpty ? [_words[start]] : chunk;
   }
@@ -211,11 +221,10 @@ class TtsService extends ChangeNotifier {
     return offsets;
   }
 
+  List<_WordOffset> _chunkWordOffsets = const [];
+
   void _onTtsProgress(int start, int end, String word) {
     if (_state != TtsState.playing) return;
-    // Pick the word whose character range is closest to the reported start.
-    // A permissive upper bound (e.g. end + 2) wrongly matched the previous
-    // word, because consecutive words are separated by a single space.
     _WordOffset? best;
     var bestDistance = 1 << 30;
     for (final o in _chunkWordOffsets) {
@@ -250,37 +259,171 @@ class TtsService extends ChangeNotifier {
       if (_hasWordProgress) return; // real events are driving.
       if (i >= chunk.length) {
         timer.cancel();
-        return; // completion handler will advance chunk
+        return; // loop advances the chunk
       }
       _setCurrentWord(chunk[i].index);
       i++;
     });
   }
 
+  void _startNeuralTimeline(List<WordToken> chunk, Duration duration) {
+    _fallbackTimer?.cancel();
+    final weights = chunk
+        .map((w) => math.max(1, w.text.runes.length))
+        .toList(growable: false);
+    final totalWeight = weights.fold<int>(0, (a, b) => a + b);
+    final totalMs = duration.inMilliseconds;
+    final elapsed = Stopwatch()..start();
+    _setCurrentWord(chunk.first.index);
+    _fallbackTimer = Timer.periodic(const Duration(milliseconds: 100), (timer) {
+      if (_state != TtsState.playing) {
+        timer.cancel();
+        return;
+      }
+      final fraction = totalMs <= 0
+          ? 1.0
+          : (elapsed.elapsedMilliseconds / totalMs).clamp(0.0, 1.0);
+      var acc = 0.0;
+      var target = chunk.last;
+      for (var i = 0; i < chunk.length; i++) {
+        acc += weights[i] / totalWeight;
+        if (fraction <= acc) {
+          target = chunk[i];
+          break;
+        }
+      }
+      _setCurrentWord(target.index);
+    });
+  }
+
+  Future<void> _playNeural(int session) async {
+    if (preparing == false && _neural.lastError == null && !_neural.isReady) {
+      // Nothing started yet; make sure the engine comes up here.
+      preparing = true;
+      notifyListeners();
+      try {
+        await _neural.ensureReady();
+      } catch (_) {
+        preparing = false;
+        notifyListeners();
+        // Fall back to the system engine for this session.
+        _fallbackToSystem();
+        await _speakSystemLoop(session);
+        return;
+      } finally {
+        preparing = false;
+        notifyListeners();
+      }
+    }
+
+    while (session == _session && _state == TtsState.playing) {
+      if (_currentWordIndex >= _words.length) break;
+      final chunk = _currentChunk();
+      if (chunk.isEmpty) break;
+      final text = chunk.map((w) => w.text).join(' ');
+
+      NeuralClip clip;
+      try {
+        clip = await _neural.synthesize(
+          text: text,
+          language: _neuralLanguage,
+          sid: _neuralSid,
+          speed: _uiSpeed,
+        );
+      } catch (_) {
+        // Something went wrong; try the system engine once.
+        _fallbackToSystem();
+        await _speakSystemLoop(session);
+        return;
+      }
+      if (session != _session || _state != TtsState.playing) return;
+
+      _startNeuralTimeline(chunk, clip.duration);
+      try {
+        await _neural.playClip(clip);
+      } catch (_) {
+        // Playback error; fall back to the system engine.
+        _fallbackToSystem();
+        await _speakSystemLoop(session);
+        return;
+      }
+      _fallbackTimer?.cancel();
+      if (session != _session || _state != TtsState.playing) return;
+
+      _currentWordIndex = chunk.last.index + 1;
+      onWordChanged?.call(_currentWordIndex);
+      notifyListeners();
+    }
+
+    if (session == _session && _state == TtsState.playing) {
+      _fallbackTimer?.cancel();
+      _setState(TtsState.stopped);
+      _updateMediaSession(paused: true);
+      onFinished?.call();
+    }
+  }
+
+  bool _fallbackToSystem() {
+    _neuralLanguage = '';
+    return true;
+  }
+
+  Future<void> _speakSystemLoop(int session) async {
+    while (session == _session &&
+        _state == TtsState.playing &&
+        _currentWordIndex < _words.length) {
+      final chunk = _currentChunk();
+      if (chunk.isEmpty) break;
+      final utterance = chunk.map((w) => w.text).join(' ');
+      _chunkWordOffsets = _computeWordOffsets(chunk, utterance);
+      _hasWordProgress = false;
+      _startFallbackTimer(chunk);
+
+      try {
+        await _tts.speak(utterance);
+      } catch (_) {}
+      _fallbackTimer?.cancel();
+      if (session != _session || _state != TtsState.playing) return;
+
+      _currentWordIndex = chunk.last.index + 1;
+      onWordChanged?.call(_currentWordIndex);
+      _updateMediaSession();
+      notifyListeners();
+    }
+
+    if (session == _session && _state == TtsState.playing) {
+      _fallbackTimer?.cancel();
+      _setState(TtsState.stopped);
+      _updateMediaSession(paused: true);
+      onFinished?.call();
+    }
+  }
+
   Future<void> pause() async {
     _session++;
-    _chunkCancelled = true;
     _fallbackTimer?.cancel();
+    if (isNeuralConfigured) await _neural.pause();
     try {
-      await _tts.pause();
-    } catch (_) {
       await _tts.stop();
-    }
+    } catch (_) {}
     _setState(TtsState.paused);
     _updateMediaSession(paused: true);
   }
 
   Future<void> stop() async {
     _session++;
-    _chunkCancelled = true;
     _fallbackTimer?.cancel();
-    await _tts.stop();
+    if (isNeuralConfigured) await _neural.stop();
+    try {
+      await _tts.stop();
+    } catch (_) {}
     _setState(TtsState.stopped);
     _updateMediaSession(paused: true);
   }
 
   Future<void> _stopSpeakingInternal() async {
     _fallbackTimer?.cancel();
+    if (isNeuralConfigured) await _neural.stop();
     try {
       await _tts.stop();
     } catch (_) {}
@@ -350,6 +493,7 @@ class TtsService extends ChangeNotifier {
   void dispose() {
     _fallbackTimer?.cancel();
     _tts.stop();
+    _neural.dispose();
     super.dispose();
   }
 }

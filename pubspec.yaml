@@ -4,7 +4,7 @@ publish_to: "none"
 version: 1.0.0+1
 
 environment:
-  sdk: ">=3.3.0 <4.0.0"
+  sdk: ">=3.14.0 <4.0.0"
 
 dependencies:
   flutter:
@@ -17,8 +17,16 @@ dependencies:
   pdfrx: 3.7.0
   # Text-to-speech
   flutter_tts: 4.2.5
+  # Bundled offline neural TTS (Kokoro English, Piper Tamil)
+  sherpa_onnx: 2.0.4
+  piper_phonemize: 1.6.1
+  just_audio: 0.10.6
   # Background audio / media notification
   audio_service: 0.18.19
+  # Document import (DOCX/EPUB containers)
+  archive: 4.7.1
+  xml: 7.2.0
+  html: 0.15.8
   # Local database
   sqflite: 2.4.7
   path: 1.9.1
@@ -40,3 +48,9 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   generate: true
+  assets:
+    # Bundled offline voices. Fetched by tool/fetch_tts_models.sh (and in CI)
+    # before building; the files themselves are gitignored.
+    - assets/tts/kokoro/
+    - assets/tts/ta/
+    - assets/notices/

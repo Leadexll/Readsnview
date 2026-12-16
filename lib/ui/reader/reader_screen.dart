@@ -15,6 +15,7 @@ import '../../services/settings_controller.dart';
 import '../../services/tts_catalog.dart';
 import '../../services/tts_catalog_service.dart';
 import '../../services/tts_service.dart';
+import '../voices/neural_voice_sheet.dart';
 import '../voices/voice_install_sheet.dart';
 import '../voices/voice_picker_sheet.dart';
 import 'reader_controller.dart';
@@ -31,6 +32,15 @@ class ReaderScreen extends StatefulWidget {
 class _ReaderScreenState extends State<ReaderScreen>
     with WidgetsBindingObserver {
   final PdfViewerController _pdfController = PdfViewerController();
+
+  // A single delegate instance — recreating it every build makes pdfrx
+  // recompute layouts and flicker.
+  final PdfViewerSizeDelegateProviderLegacy _sizeDelegate =
+      PdfViewerSizeDelegateProviderLegacy(
+    calculateInitialZoom:
+        (document, controller, fitZoom, coverZoom) => fitZoom,
+  );
+
   late final ReaderController _reader;
   bool _showControls = true;
   bool _loadingText = true;
@@ -40,6 +50,15 @@ class _ReaderScreenState extends State<ReaderScreen>
   DetectedLanguage? _detectedLanguage;
   bool _voiceStateReady = false;
   String? _appliedVoiceKey;
+
+  // Auto-follow of the dictating page. Turned off while the user pans or
+  // zooms; turned back on by the Current button.
+  bool _follow = true;
+
+  // 2-second hold gesture (hold ring) that seeks to a word.
+  Offset? _holdPosition;
+  ValueNotifier<double>? _holdProgress;
+  Timer? _holdTimer;
 
   @override
   void initState() {
@@ -51,6 +70,7 @@ class _ReaderScreenState extends State<ReaderScreen>
 
   @override
   void dispose() {
+    _cancelHold();
     WidgetsBinding.instance.removeObserver(this);
     _reader.removeListener(_onReaderChanged);
     _reader.dispose();
@@ -82,6 +102,7 @@ class _ReaderScreenState extends State<ReaderScreen>
       final start =
           widget.book.lastWordIndex.clamp(0, _reader.words.length - 1);
       _reader.setCurrentWordIndex(start, notify: true);
+      _follow = true;
       // Wire TTS.
       final tts = context.read<TtsService>();
       tts.load(
@@ -194,15 +215,17 @@ class _ReaderScreenState extends State<ReaderScreen>
     return 'preferred:${language.code}:${language.defaultLocale}';
   }
 
+  bool _isNeuralLanguage(String? code) =>
+      code == 'en' || code == 'ta';
+
   Future<void> _detectAndApplyVoice({bool refresh = false}) async {
     final words = _reader.words;
     if (words.isEmpty) return;
     final detected = LanguageDetector.detect(_languageSample(words));
     if (!mounted) return;
 
-    final catalogService = context.read<TtsCatalogService>();
-    final tts = context.read<TtsService>();
     final settings = context.read<SettingsController>();
+    final tts = context.read<TtsService>();
 
     if (detected?.code != _detectedLanguage?.code) {
       _detectedLanguage = detected;
@@ -210,6 +233,22 @@ class _ReaderScreenState extends State<ReaderScreen>
       _voiceStateReady = false;
     }
 
+    final code = detected?.code;
+    if (_isNeuralLanguage(code)) {
+      // Bundled offline voice: no system catalog check needed.
+      tts.configureNeural(
+        language: code!,
+        sid: settings.neuralVoiceSidFor(code),
+      );
+      unawaited(tts.prewarmNeural());
+      _appliedVoiceKey = 'neural:$code';
+      await settings.addRecentLanguage(code);
+      if (!mounted) return;
+      setState(() => _voiceStateReady = true);
+      return;
+    }
+
+    final catalogService = context.read<TtsCatalogService>();
     if (refresh) {
       await catalogService.refresh();
     } else {
@@ -222,7 +261,6 @@ class _ReaderScreenState extends State<ReaderScreen>
       return;
     }
 
-    final code = detected?.code;
     if (code != null) {
       final language = catalogService.catalog.languageForCode(code);
       if (language != null && language.installed) {
@@ -256,12 +294,13 @@ class _ReaderScreenState extends State<ReaderScreen>
     setState(() => _voiceStateReady = true);
   }
 
-  void _scrollToCurrentWord() {
+  void _scrollToCurrentWord({bool force = false}) {
     final word = _reader.currentWord;
     if (word == null) return;
+    if (!force && !_follow) return;
     if (!_pdfController.isReady) return;
     // Keep the page still: only switch to another page, never pan or zoom
-    // within a page. Panning/zooming is disabled on the viewer.
+    // within a page. Panning/zooming happens via the viewer's own gestures.
     if (_shownPage == word.pageNumber) return;
     try {
       _pdfController.goToPage(
@@ -270,32 +309,70 @@ class _ReaderScreenState extends State<ReaderScreen>
       );
       _shownPage = word.pageNumber;
     } catch (_) {
-      // Best-effort; page may not be laid out yet.
+      // Best-effort; page may not be laid out yet — next word or Current
+      // button press will retry.
     }
   }
 
-  void _handleTap(Offset localPosition) {
-    // Tap center toggles controls; tap on a word jumps to it.
-    final box = context.findRenderObject() as RenderBox?;
-    if (box == null) return;
-    final size = box.size;
-    final inCenter = localPosition.dx > size.width * 0.25 &&
-        localPosition.dx < size.width * 0.75 &&
-        localPosition.dy > size.height * 0.25 &&
-        localPosition.dy < size.height * 0.75;
-    // Try word hit first.
-    final word = _hitTestWord(localPosition);
+  void _jumpToCurrent() {
+    setState(() => _follow = true);
+    _scrollToCurrentWord(force: true);
+  }
+
+  void _handleTap(PdfViewerGeneralTapHandlerDetails tap, BuildContext ctx) {
+    // Tap on a word jumps to it and plays from there.
+    final word = _hitTestWord(tap.localPosition);
     if (word != null) {
-      final tts = context.read<TtsService>();
+      final tts = ctx.read<TtsService>();
       tts.jumpToWord(word.index);
       _reader.setCurrentWordIndex(word.index, notify: true);
       _saveProgress(word.index);
-      setState(() => _showControls = true);
       return;
     }
-    if (inCenter) {
-      setState(() => _showControls = !_showControls);
-    }
+    // Tap on empty space toggles the controls.
+    setState(() => _showControls = !_showControls);
+  }
+
+  void _cancelHold() {
+    _holdTimer?.cancel();
+    _holdTimer = null;
+    _holdProgress = null;
+    _holdPosition = null;
+    if (mounted) setState(() {});
+  }
+
+  void _startHold(Offset position) {
+    _cancelHold();
+    final stopwatch = Stopwatch()..start();
+    _holdPosition = position;
+    final progress = ValueNotifier<double>(0);
+    _holdProgress = progress;
+    final duration = const Duration(seconds: 2);
+    if (mounted) setState(() {});
+    _holdTimer = Timer.periodic(const Duration(milliseconds: 16), (timer) {
+      final fraction =
+          (stopwatch.elapsedMilliseconds / duration.inMilliseconds)
+              .clamp(0.0, 1.0);
+      progress.value = fraction;
+      if (fraction >= 1.0) _completeHold();
+    });
+  }
+
+  void _completeHold() {
+    _holdTimer?.cancel();
+    _holdTimer = null;
+    final position = _holdPosition;
+    _holdProgress = null;
+    _holdPosition = null;
+    if (!mounted) return;
+    setState(() {});
+    if (position == null) return;
+    final word = _hitTestWord(position);
+    if (word == null) return;
+    final tts = context.read<TtsService>();
+    tts.jumpToWord(word.index);
+    _reader.setCurrentWordIndex(word.index, notify: true);
+    _saveProgress(word.index);
   }
 
   WordToken? _hitTestWord(Offset localPosition) {
@@ -317,7 +394,7 @@ class _ReaderScreenState extends State<ReaderScreen>
         }
       }
     } catch (_) {
-      // Hit-testing is best-effort; ignore and fall back to center-toggle.
+      // Hit-testing is best-effort.
     }
     return null;
   }
@@ -347,32 +424,54 @@ class _ReaderScreenState extends State<ReaderScreen>
               actions: [
                 if (_reader.currentWord != null)
                   IconButton(
-                    icon: const Icon(Icons.my_location),
+                    icon: Icon(_follow
+                        ? Icons.my_location
+                        : Icons.my_location_outlined),
                     tooltip: l10n.jumpToCurrentWord,
-                    onPressed: _scrollToCurrentWord,
+                    onPressed: _jumpToCurrent,
                   ),
               ],
             )
           : null,
       body: Stack(
         children: [
-          GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onTapUp: (d) => _handleTap(d.localPosition),
+          Listener(
+            behavior: HitTestBehavior.deferToChild,
+            onPointerDown: (e) => _startHold(e.position),
+            onPointerMove: (e) {
+              final started = _holdPosition;
+              if (started == null) return;
+              if ((e.position - started).distance > 12) _cancelHold();
+            },
+            onPointerUp: (_) => _cancelHold(),
+            onPointerCancel: (_) => _cancelHold(),
             child: PdfViewer.file(
               widget.book.path,
               controller: _pdfController,
               params: PdfViewerParams(
                 backgroundColor: _readerBackground(themeMode),
-                // Keep the PDF stationary: no dragging, no pinch-zoom.
-                panEnabled: false,
-                scaleEnabled: false,
-                // Show the whole page and keep it that way (fit page), so the
-                // document is fully visible without panning.
-                sizeDelegateProvider: PdfViewerSizeDelegateProviderLegacy(
-                  calculateInitialZoom:
-                      (document, controller, fitZoom, coverZoom) => fitZoom,
-                ),
+                // Whole page visible, freely pannable and pinch-zoomable.
+                paging: false,
+                panEnabled: true,
+                scaleEnabled: true,
+                sizeDelegateProvider: _sizeDelegate,
+                onInteractionStart: (details) {
+                  // Panning or pinch-zooming suspends the auto-follow.
+                  if (_follow) setState(() => _follow = false);
+                },
+                onGeneralTap: (viewerContext, controller, tap) {
+                  switch (tap.type) {
+                    case PdfViewerGeneralTapType.tap:
+                      _handleTap(tap, viewerContext);
+                      return true;
+                    case PdfViewerGeneralTapType.longPress:
+                      // Hold ring (2s) drives the actual seek; consume the
+                      // default long-press so nothing else happens.
+                      return true;
+                    default:
+                      return false;
+                  }
+                },
                 onViewerReady: (document, controller) async {
                   await _onDocumentLoaded(document);
                 },
@@ -380,11 +479,28 @@ class _ReaderScreenState extends State<ReaderScreen>
                   return [_buildHighlightOverlay(context, pageRect, page)];
                 },
                 onPageChanged: (pageNumber) {
+                  _shownPage = pageNumber;
                   _reader.setCurrentPage(pageNumber ?? 1);
                 },
               ),
             ),
           ),
+          if (_holdProgress != null)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ValueListenableBuilder<double>(
+                  valueListenable: _holdProgress!,
+                  builder: (context, progress, _) =>
+                      CustomPaint(
+                    painter: _HoldRingPainter(
+                      position: _holdPosition ?? Offset.zero,
+                      progress: progress,
+                    ),
+                    size: Size.infinite,
+                  ),
+                ),
+              ),
+            ),
           if (_loadingText)
             const Positioned(
               top: 0,
@@ -405,6 +521,7 @@ class _ReaderScreenState extends State<ReaderScreen>
               onPrevious: () => tts.previousSentence(),
               onSpeedChanged: (v) => tts.setSpeed(v),
               onVoicePick: () => _pickVoice(context),
+              preparing: tts.preparing,
             )
           : null,
     );
@@ -414,6 +531,8 @@ class _ReaderScreenState extends State<ReaderScreen>
     switch (mode) {
       case AppThemeMode.light:
         return const Color(0xFFF2F2F2);
+      case AppThemeMode.blackWhite:
+        return const Color(0xFFFFFFFF);
       case AppThemeMode.dark:
         return const Color(0xFF1A1A1A);
       case AppThemeMode.sepia:
@@ -567,6 +686,8 @@ class _ReaderScreenState extends State<ReaderScreen>
     if (!_voiceStateReady) return null;
     final detected = _detectedLanguage;
     if (detected == null) return null;
+    // Neural languages are bundled; no system voice is required.
+    if (_isNeuralLanguage(detected.code)) return null;
     final language = catalog.languageForCode(detected.code);
     if (language != null && language.installed) return null;
     if (settings.isVoiceBannerDismissed(detected.code)) return null;
@@ -661,6 +782,11 @@ class _ReaderScreenState extends State<ReaderScreen>
   }
 
   Future<void> _pickVoice(BuildContext context) async {
+    final code = _detectedLanguage?.code;
+    if (_isNeuralLanguage(code)) {
+      await showNeuralVoiceSheet(context, languageCode: code!);
+      return;
+    }
     await showVoicePicker(
       context,
       initialLanguageCode: _detectedLanguage?.code,
@@ -668,6 +794,42 @@ class _ReaderScreenState extends State<ReaderScreen>
     if (!mounted) return;
     await _detectAndApplyVoice(refresh: true);
   }
+}
+
+class _HoldRingPainter extends CustomPainter {
+  const _HoldRingPainter({required this.position, required this.progress});
+
+  final Offset position;
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = position;
+    final radius = 22.0;
+
+    final trackPaint = Paint()
+      ..color = Colors.black.withOpacity(0.25)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4;
+    canvas.drawCircle(center, radius, trackPaint);
+
+    final arcPaint = Paint()
+      ..color = Colors.black.withOpacity(0.85)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(
+      Rect.fromCenter(center: center, width: radius * 2, height: radius * 2),
+      -1.5707963,
+      6.2831853 * progress.clamp(0.0, 1.0),
+      false,
+      arcPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _HoldRingPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.position != position;
 }
 
 class _HighlightPainter extends CustomPainter {

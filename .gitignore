@@ -23,3 +23,6 @@ android/key.properties
 # Misc
 *.log
 *.swp
+
+# Bundled TTS model weights (fetched by tool/fetch_tts_models.sh, not committed)
+/assets/tts/

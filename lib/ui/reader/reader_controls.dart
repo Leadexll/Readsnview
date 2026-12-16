@@ -15,10 +15,12 @@ class ReaderControls extends StatelessWidget {
     required this.onPrevious,
     required this.onSpeedChanged,
     required this.onVoicePick,
+    this.preparing = false,
   });
 
   final TtsService tts;
   final bool hasWords;
+  final bool preparing;
   final VoidCallback onPlayPause;
   final VoidCallback onStop;
   final VoidCallback onNext;
@@ -62,10 +64,16 @@ class ReaderControls extends StatelessWidget {
                         padding: EdgeInsets.zero,
                         shape: const CircleBorder(),
                       ),
-                      child: Icon(
-                        playing ? Icons.pause : Icons.play_arrow,
-                        size: 36,
-                      ),
+                      child: preparing
+                          ? const SizedBox(
+                              width: 26,
+                              height: 26,
+                              child: CircularProgressIndicator(strokeWidth: 3),
+                            )
+                          : Icon(
+                              playing ? Icons.pause : Icons.play_arrow,
+                              size: 36,
+                            ),
                     ),
                   ),
                   IconButton(

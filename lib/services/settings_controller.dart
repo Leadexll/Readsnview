@@ -54,6 +54,7 @@ class SettingsController extends ChangeNotifier {
   static const String _dismissedBannersKey = 'dismissed_voice_banners';
   static const String _voiceChoicesKey = 'voice_choices';
   static const String _themeModeKey = 'theme_mode';
+  static const String _neuralVoiceSidsKey = 'neural_voice_sids';
   static const int _maxRecentLanguages = 8;
 
   SharedPreferences? _prefs;
@@ -64,6 +65,7 @@ class SettingsController extends ChangeNotifier {
   final List<String> _recentLanguages = [];
   final Set<String> _dismissedBanners = {};
   final Map<String, VoiceChoice> _choices = {};
+  final Map<String, int> _neuralVoiceSids = {};
 
   Locale? get locale {
     switch (_appLocale) {
@@ -86,6 +88,7 @@ class SettingsController extends ChangeNotifier {
   ThemeMode get materialThemeMode {
     switch (_themeMode) {
       case AppThemeMode.light:
+      case AppThemeMode.blackWhite:
       case AppThemeMode.sepia:
         return ThemeMode.light;
       case AppThemeMode.dark:
@@ -93,6 +96,10 @@ class SettingsController extends ChangeNotifier {
         return ThemeMode.dark;
     }
   }
+
+  ThemeData get lightThemeData => _themeMode == AppThemeMode.blackWhite
+      ? AppTheme.blackWhite()
+      : AppTheme.light();
 
   ThemeData get darkThemeData => _themeMode == AppThemeMode.trueBlack
       ? AppTheme.trueBlack()
@@ -142,6 +149,23 @@ class SettingsController extends ChangeNotifier {
       }
     }
 
+    _neuralVoiceSids.clear();
+    final rawSids = prefs.getString(_neuralVoiceSidsKey);
+    if (rawSids != null && rawSids.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawSids);
+        if (decoded is Map) {
+          for (final entry in decoded.entries) {
+            final sid = int.tryParse('${entry.value}');
+            final code = languageSubtag('${entry.key}');
+            if (sid != null && code.isNotEmpty) _neuralVoiceSids[code] = sid;
+          }
+        }
+      } catch (_) {
+        // Ignore corrupted preferences and start fresh.
+      }
+    }
+
     notifyListeners();
   }
 
@@ -182,6 +206,27 @@ class SettingsController extends ChangeNotifier {
     final prefs = _prefs;
     if (prefs != null) {
       await prefs.setStringList(_recentLanguagesKey, _recentLanguages);
+    }
+    notifyListeners();
+  }
+
+  /// Chosen bundled neural voice (0-based speaker id) for [languageCode].
+  ///
+  /// Default: English -> 6 (am_michael, US male); Tamil -> 0.
+  int neuralVoiceSidFor(String languageCode) {
+    final code = languageSubtag(languageCode);
+    if (code.isEmpty) return 0;
+    return _neuralVoiceSids[code] ?? (code == 'en' ? 6 : 0);
+  }
+
+  Future<void> setNeuralVoiceSid(String languageCode, int sid) async {
+    final code = languageSubtag(languageCode);
+    if (code.isEmpty) return;
+    if (_neuralVoiceSids[code] == sid) return;
+    _neuralVoiceSids[code] = sid;
+    final prefs = _prefs;
+    if (prefs != null) {
+      await prefs.setString(_neuralVoiceSidsKey, jsonEncode(_neuralVoiceSids));
     }
     notifyListeners();
   }
