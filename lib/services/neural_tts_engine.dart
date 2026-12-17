@@ -209,8 +209,10 @@ class NeuralTtsEngine {
       'out': out,
     });
     try {
+      // First synthesis per language pays the model-load cost (cold), so give
+      // it a generous budget; afterwards synthesis is fast.
       return await completer.future
-          .timeout(const Duration(seconds: 30));
+          .timeout(const Duration(seconds: 90));
     } on TimeoutException {
       _pending.remove(id);
       _lastError ??= 'Offline voice timed out (no audio produced)';
@@ -307,10 +309,9 @@ void _neuralWorkerMain(List<Object?> args) {
     if (sampleRate < 0) {
       throw StateError('espeak-ng initialization failed');
     }
-    // Hot-load both engines now, so a slow first model load happens under the
-    // "preparing…" state rather than timing out the first synthesis request.
-    enTts = ttsFor('en');
-    taTts = ttsFor('ta');
+    // Engines are loaded lazily per language on first synthesis (see
+    // [ttsFor]); loading both up front doubles peak model memory and can
+    // OOM the process on phones.
     mainSend.send(<String, Object>{'cmd': 'ready'});
   } catch (error) {
     mainSend.send(<String, Object>{'cmd': 'fatal', 'error': '$error'});
