@@ -51,11 +51,25 @@ class CloudVoice {
   final int naturalSampleRateHertz;
 
   factory CloudVoice.fromJson(Map<String, dynamic> json) {
+    // Google uses an array `languageCodes`; some voices may omit optional
+    // fields. Be null-safe: never cast without a fallback.
+    String language = '';
+    final codes = json['languageCodes'];
+    if (codes is List && codes.isNotEmpty) {
+      language = '${codes.first}';
+    }
+    final singleCode = json['languageCode'];
+    if (language.isEmpty &&
+        singleCode is String &&
+        singleCode.isNotEmpty) {
+      language = singleCode;
+    }
     return CloudVoice(
-      name: json['name'] as String,
-      languageCode: json['languageCode'] as String,
-      ssmlGender: json['ssmlGender'] as String,
-      naturalSampleRateHertz: json['naturalSampleRateHertz'] as int,
+      name: json['name'] as String? ?? '',
+      languageCode: language,
+      ssmlGender: json['ssmlGender'] as String? ?? '',
+      naturalSampleRateHertz:
+          (json['naturalSampleRateHertz'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -164,6 +178,7 @@ class GoogleCloudTtsProvider implements CloudTtsProvider {
 
     final all = voices
         .map((v) => CloudVoice.fromJson(v as Map<String, dynamic>))
+        .where((v) => v.name.isNotEmpty && v.languageCode.isNotEmpty)
         .toList();
     if (languageCode == null || languageCode.isEmpty) return all;
     final prefix = languageCode.toLowerCase();
