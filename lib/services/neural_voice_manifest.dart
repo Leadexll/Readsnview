@@ -120,10 +120,11 @@ NeuralVoiceSpec? neuralVoiceById(String id) {
 /// sherpa-onnx tokens.txt from a Piper model's `phoneme_id_map` (ids are
 /// contiguous 0..N-1).
 String generatePiperTokens(String onnxJson) {
-  final dynamic decoded = jsonDecode(onnxJson);
-  final Map<String, dynamic> map = (decoded as Map)['phoneme_id_map'] as Map;
+  final decoded = jsonDecode(onnxJson) as Map<String, dynamic>;
+  final Map<String, dynamic> idMap =
+      decoded['phoneme_id_map'] as Map<String, dynamic>;
   final rows = <(int, String)>[];
-  map.forEach((token, ids) {
+  idMap.forEach((token, ids) {
     if (ids is List && ids.isNotEmpty) {
       rows.add(((ids.first as num).toInt(), token));
     }

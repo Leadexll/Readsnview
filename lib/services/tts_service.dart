@@ -13,6 +13,7 @@ import 'cloud_tts_service.dart';
 import 'cloud_voice_settings.dart';
 import 'language_names.dart';
 import 'neural_tts_engine.dart';
+import 'neural_voice_store.dart';
 
 enum TtsState { stopped, playing, paused }
 
