@@ -1,65 +1,70 @@
 # ReadsnView — Future Plan
 
-What's next after `91187bf` (offline neural voices, PDF UX, B&W theme, MOBI)
-and the uncommitted multi-format change. See `handover.md` for current state.
+Resume after `4cbb905` (voice repair + searchable Google Cloud voices).
 
-## 1. Ship + validate (immediate)
+## 0. Verify `4cbb905` CI
+Confirm Analyze + Test + Build (arm64) are green before Phase C. If not, read
+`gh run view <id> --log-failed`, fix, re-push.
 
-1. Commit + push `main` (includes `91187bf` and the multi-format change) →
-   CI builds → download `readsnview-release-apk` artifact.
-2. Device test checklist:
-   - First-run: voice-copy progress, time taken, memory behavior.
-   - Kokoro `am_michael` (US) and `bm_george` (UK) quality + switching.
-   - Tamil voice quality (Rasa female) — judge whether to swap models.
-   - PDF: free scroll + pinch zoom, auto-follow, Current button, tap-to-seek,
-     2 s hold ring.
-   - **New formats**: import + read an EPUB, TXT, HTML, DOCX and MOBI; check
-     highlight, tap-to-seek, auto-follow, resume position, and that old PDF
-     library entries still open (DB v1→v2 migration).
-   - Background playback: lock screen, Bluetooth, notification controls.
-   - `blackWhite` and `trueBlack` themes.
-3. Fix whatever CI or the device uncovers (remember: no local toolchain —
-   iterate through CI).
+## 1. Phase C — Offline voices: download on first use (biggest remaining item)
 
-## 2. More formats — DONE (uncommitted change set)
+Goal: English + Tamil neural voices are **not bundled**; they download on first
+use. APK shrinks ~211 MB → ~60–90 MB; move CI back to universal APK.
 
-EPUB, TXT, HTML, DOCX and MOBI are implemented: `BookFormat` + DB v2
-migration, `TextDocumentService`/`TextWordService`, the flow-style
-`TextReaderView`, import/share/manifest wiring, and
-`test/text_document_service_test.dart`. See `handover.md` for the file map.
-Remaining polish (optional): extract EPUB cover art into `Book.coverPath`,
-and a per-format font-size control in the text reader.
+- [ ] `NeuralVoiceManifest` (new `lib/services/neural_voice_manifest.dart`):
+  per voice: `{id, language, storageDir, files:[{url, sha256, size}]}`.
+  - English (Kokoro): `model.int8.onnx` (134 MB) + `voices.bin` +
+    `tokens.txt`. Prefer individual-file URLs (e.g. HuggingFace
+    `csukuangfj/kokoro-int8-en-v0_19/...`); fallback to the existing
+    `.tar.bz2` decoded with `archive` tar/bzip2 (already a dep).
+  - Tamil (Piper): `ta_IN-rasa_female-medium.onnx` (64 MB) + generated
+    `tokens.txt` (reuse `tool/piper_tokens.py` logic — run it at download time
+    or ship a precomputed tokens file; the model .onnx.json has phoneme_id_map).
+  - Reuse SHAs from the (now deleted) `tool/fetch_tts_models.sh`.
+- [ ] `NeuralVoiceDownloadController` (ChangeNotifier): states
+  `notDownloaded → downloading(bytes,total) → downloaded / failed(error)`;
+  stream responses to `.part` files, verify SHA-256, atomic rename; `delete()`
+  to free space; store state in prefs. Expose per voice.
+- [ ] `NeuralTtsEngine`: remove `_copyBundledModels` (rootBundle). `_prepare`
+  should require the chosen model's files present (support/tts_models/...) and
+  pass paths to the worker as today. Gate `_playNeural` on downloaded model.
+- [ ] pubspec: remove `assets/tts/...`; keep `assets/notices/`.
+- [ ] CI (`build.yml`): remove "Fetch bundled voice weights" + "Cache bundled
+  voice weights" steps; change build to universal
+  `flutter build apk --release` (or keep arm64 if disk complains); artifact name
+  back to `readsnview-release-apk`.
+- [ ] Delete `tool/fetch_tts_models.sh`, `tool/piper_tokens.py` (or keep tokens
+  generator only for CI/dev of tokens file).
+- [ ] Sheet UI (unified_voice_sheet offline section): per voice show
+  Download (with progress) / Test / Use. Copy:
+  "English & Tamil can be downloaded once for fully offline reading."
+- [ ] Settings: "Voice downloads" row listing downloaded models + delete +
+  size + free-space.
 
-## 3. Voice quality follow-ups (optional)
+## 2. Phase B+ — Cloud voices polish
+- Cache the `voices.list` result (prefs, e.g. 24 h) so the sheet opens fast.
+- Localize new strings (search hints / "Search languages…" are hardcoded
+  English now): add ARB keys en + ta, run gen-l10n.
+- Show quota/usage note, and a "Test voice" button on each cloud voice
+  (reuse `synthesize` on a short sentence) so users don't burn quota
+  experimenting.
 
-- Tamil alternatives, one-line swaps in `tool/fetch_tts_models.sh`:
-  - `ta_IN-ValluvarNeural-medium` (Apache-2.0, 60.6 MB) if Rasa female
-    disappoints.
-  - `sivasub987/paradee-tamil-tts` (Kokoro-82M-Tamil distilled, 8.5 MB,
-    Apache-2.0) — smallest, but needs a second runtime + Tamil G2P.
-- English: more Kokoro speakers are available (sids 5/10 are other males) if
-  wanted.
-- Attribution screen showing `assets/notices/NOTICE.txt` in settings.
+## 3. Phase D — selection consistency & management
+- Reader already applies cloud→neural→system in `_detectAndApplyVoice`.
+  Verify `TtsService.play()` routing stays single-source after Phase C
+  (offline only if downloaded).
+- Consider showing the active source badge in the reader app bar.
 
-## 4. Optional: BYOK cloud "Ultra" (deferred, default off)
+## 4. Phase E — copy / docs / release
+- l10n sweep (en + ta) for all new strings.
+- `assets/notices/NOTICE.txt`: update to describe runtime downloads (Kokoro
+  Apache-2.0, Piper CC-BY-4.0, piper_phonemize/eSpeak GPL-3.0, sherpa-onnx
+  Apache-2.0).
+- Universal APK in CI; tag a release.
+- **Rotate the GitHub PAT** shared in chat.
 
-- User-supplied API key (store in `flutter_secure_storage`, never in repo).
-- Cloud TTS with word timings if the provider supplies them; fall back to the
-  offline engine when no key is set.
-
-## 5. Distribution polish
-
-- Release signing (currently debug-keyed CI builds); versionCode bumping.
-- Play Store path (if ever): 200 MB weights exceed direct upload — use Play
-  Asset Delivery / expansion files, or split APKs (models downloaded on first
-  run instead of bundled). GPL-3.0 obligations for piper_phonemize/eSpeak-NG
-  need review before commercial distribution.
-- Optional big-ticket item: OCR for scanned PDFs (ML Kit / Tesseract) so they
-  can highlight + seek too.
-
-## Housekeeping
-
-- `lib/ui/theme/` and `lib/ui/widgets/` are empty dirs — fill or remove.
-- Keep dependency versions pinned exactly (project rule).
-- Keep `compileSdk 37`, Gradle/AGP versions, Java 17 as-is.
-- Consider tagging releases (`v1.0.0+1`, …) once stable.
+## Nice-to-have later
+- More offline languages (manifest is per-voice; add one line per voice).
+- OCR for scanned PDFs (out of scope).
+- EPUB/DOCX inline images rendering (block model has ImageBlock; renderer is
+  text-only today).
