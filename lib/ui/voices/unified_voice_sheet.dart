@@ -254,11 +254,30 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
     }
 
     if (_error != null) {
-      return _ErrorView(
-        error: _error,
-        onRetry: _fetchVoices,
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(Spacing.md),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline, size: 48),
+              const SizedBox(height: Spacing.sm),
+              Text(
+                _error!,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: Spacing.md),
+              FilledButton(
+                onPressed: _fetchVoices,
+                child: Text(l10n.retry),
+              ),
+            ],
+          ),
+        ),
       );
-    }
 
     if (_voices.isEmpty) {
       return Center(
@@ -275,16 +294,16 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
     }
 
     return Column(
-      children: _voices.map((voice) {
-        final isSelected = _CloudVoiceTile._isVoiceSelected(voice.name, widget.currentVoice);
-        return _CloudVoiceTile(
-          voiceName: voice.name,
-          label: _getVoiceLabelForVoice(voice),
-          provider: 'Google Cloud TTS',
-          isSelected: voice.name == widget.currentVoice,
-          onTap: () => widget.onVoiceSelected(voice.name),
-        );
-      }).toList(),
+              children: _voices.map((voice) {
+              final isSelected = voice.name == widget.currentVoice;
+              return _CloudVoiceTile(
+                voiceName: voice.name,
+                label: _getVoiceLabelForVoice(voice),
+                provider: 'Google Cloud TTS',
+                isSelected: voice.name == widget.currentVoice,
+                onTap: () => widget.onVoiceSelected(voice.name),
+              );
+            }).toList(),
     );
   }
 
