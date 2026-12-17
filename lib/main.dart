@@ -24,51 +24,97 @@ import 'ui/library/library_screen.dart';
 import 'ui/onboarding/welcome_screen.dart';
 
 Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   initGlobalErrorHandlers();
 
-  runZonedGuarded(() async {
-    WidgetsFlutterBinding.ensureInitialized();
+  registerParserFactory(BookFormat.epub, const EpubParserFactory());
+  registerParserFactory(BookFormat.txt, const TxtParserFactory());
+  registerParserFactory(BookFormat.docx, const DocxParserFactory());
+  registerParserFactory(BookFormat.html, const HtmlParserFactory());
+  registerParserFactory(BookFormat.mobi, const MobiParserFactory());
 
-    registerParserFactory(BookFormat.epub, const EpubParserFactory());
-    registerParserFactory(BookFormat.txt, const TxtParserFactory());
-    registerParserFactory(BookFormat.docx, const DocxParserFactory());
-    registerParserFactory(BookFormat.html, const HtmlParserFactory());
-    registerParserFactory(BookFormat.mobi, const MobiParserFactory());
-
-    final repository = BookRepository();
+  // Init every service individually so a failure in one never blocks runApp.
+  BookRepository? repository;
+  try {
+    repository = BookRepository();
     await repository.init();
+  } catch (e, st) {
+    reportError(e, st, source: 'repository');
+  }
 
-    final settings = SettingsController();
+  SettingsController? settings;
+  try {
+    settings = SettingsController();
     await settings.init();
+  } catch (e, st) {
+    reportError(e, st, source: 'settings');
+  }
 
-    final cloudVoiceSettings = CloudVoiceSettings();
+  CloudVoiceSettings? cloudVoiceSettings;
+  CloudTtsService? cloudTtsService;
+  try {
+    cloudVoiceSettings = CloudVoiceSettings();
     await cloudVoiceSettings.init();
-
-    final cloudTtsService = CloudTtsService(
+    cloudTtsService = CloudTtsService(
       googleApiKey: cloudVoiceSettings.googleApiKey,
     );
+  } catch (e, st) {
+    reportError(e, st, source: 'cloudVoiceSettings');
+  }
 
-    final audioHandler = await initAudioService();
-    final neuralVoiceStore = NeuralVoiceStore();
+  ReadsnViewAudioHandler? audioHandler;
+  try {
+    audioHandler = await initAudioService();
+  } catch (e, st) {
+    reportError(e, st, source: 'audio');
+  }
+
+  NeuralVoiceStore? neuralVoiceStore;
+  try {
+    neuralVoiceStore = NeuralVoiceStore();
     await neuralVoiceStore.refreshStatus();
-    final ttsService = TtsService(
-      audioHandler: audioHandler,
+  } catch (e, st) {
+    reportError(e, st, source: 'voiceStore');
+  }
+
+  TtsService? ttsService;
+  try {
+    ttsService = TtsService(
+      audioHandler: audioHandler ?? ReadsnViewAudioHandler(),
       cloudTts: cloudTtsService,
-      voiceStore: neuralVoiceStore,
+      voiceStore: neuralVoiceStore ?? NeuralVoiceStore(),
     );
     await ttsService.init();
+  } catch (e, st) {
+    reportError(e, st, source: 'tts');
+  }
 
-    final catalogService = TtsCatalogService(ttsService: ttsService);
+  TtsCatalogService? catalogService;
+  try {
+    catalogService = TtsCatalogService(
+        ttsService: ttsService ?? TtsService(
+      audioHandler: audioHandler ?? ReadsnViewAudioHandler(),
+    ));
     await catalogService.refresh();
+  } catch (e, st) {
+    reportError(e, st, source: 'catalog');
+  }
 
+  runZonedGuarded(() {
     runApp(ReadsnViewApp(
-      repository: repository,
-      ttsService: ttsService,
-      settings: settings,
-      catalogService: catalogService,
-      cloudVoiceSettings: cloudVoiceSettings,
-      cloudTtsService: cloudTtsService,
-      neuralVoiceStore: neuralVoiceStore,
+      repository: repository ?? BookRepository(),
+      ttsService: ttsService ?? TtsService(
+        audioHandler: audioHandler ?? ReadsnViewAudioHandler(),
+      ),
+      settings: settings ?? SettingsController(),
+      catalogService: catalogService ?? TtsCatalogService(
+        ttsService: ttsService ?? TtsService(
+          audioHandler: audioHandler ?? ReadsnViewAudioHandler(),
+        ),
+      ),
+      cloudVoiceSettings: cloudVoiceSettings ?? CloudVoiceSettings(),
+      cloudTtsService: cloudTtsService ?? CloudTtsService(),
+      neuralVoiceStore: neuralVoiceStore ?? NeuralVoiceStore(),
     ));
   }, (Object error, StackTrace stack) {
     reportError(error, stack, source: 'zone');
