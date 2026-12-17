@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
@@ -208,6 +209,19 @@ class NeuralTtsEngine {
   Future<void> playFile(String path) async {
     await _player.setFilePath(path);
     await _player.play();
+  }
+
+  /// Plays raw WAV bytes (used for cloud voice sample playback).
+  Future<void> playFileFromBytes(Uint8List bytes) async {
+    final outDir = await getTemporaryDirectory();
+    final path = '${outDir.path}/readsnview_sample_${DateTime.now().millisecondsSinceEpoch}.wav';
+    await File(path).writeAsBytes(bytes);
+    try {
+      await _player.setFilePath(path);
+      await _player.play();
+    } finally {
+      try { await File(path).delete(); } catch (_) {}
+    }
   }
 
   Future<void> pause() async {

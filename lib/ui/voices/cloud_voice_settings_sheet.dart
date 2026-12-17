@@ -113,6 +113,7 @@ class _CloudVoiceSettingsSheetState extends State<_CloudVoiceSettingsSheet> {
       return;
     }
     final tts = context.read<TtsService>();
+    final settings = context.read<CloudVoiceSettings>();
     setState(() {
       _isTesting = true;
       _testResult = null;
@@ -121,11 +122,13 @@ class _CloudVoiceSettingsSheetState extends State<_CloudVoiceSettingsSheet> {
       tts.updateCloudApiKey(key);
       final voices = await tts.listCloudVoices();
       if (!mounted) return;
+      await settings.setGoogleApiKey(key);
+      if (!mounted) return;
       setState(() {
         _isTesting = false;
         _testOk = true;
         _testResult =
-            'Connected — Google reports ${voices.length} voices. Save to use them.';
+            'Connected — Google reports ${voices.length} voices. Key saved.';
       });
     } catch (e) {
       if (!mounted) return;

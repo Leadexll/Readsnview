@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -17,56 +19,60 @@ import 'services/txt_parser.dart';
 import 'services/docx_parser.dart';
 import 'services/html_parser.dart';
 import 'services/mobi_parser.dart';
+import 'ui/errors/error_overlay.dart';
 import 'ui/library/library_screen.dart';
 import 'ui/onboarding/welcome_screen.dart';
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  initGlobalErrorHandlers();
 
-  // Register document parsers
-  registerParserFactory(BookFormat.epub, const EpubParserFactory());
-  registerParserFactory(BookFormat.txt, const TxtParserFactory());
-  registerParserFactory(BookFormat.docx, const DocxParserFactory());
-  registerParserFactory(BookFormat.html, const HtmlParserFactory());
-  registerParserFactory(BookFormat.mobi, const MobiParserFactory());
+  runZonedGuarded(() async {
+    WidgetsFlutterBinding.ensureInitialized();
 
-  final repository = BookRepository();
-  await repository.init();
+    registerParserFactory(BookFormat.epub, const EpubParserFactory());
+    registerParserFactory(BookFormat.txt, const TxtParserFactory());
+    registerParserFactory(BookFormat.docx, const DocxParserFactory());
+    registerParserFactory(BookFormat.html, const HtmlParserFactory());
+    registerParserFactory(BookFormat.mobi, const MobiParserFactory());
 
-  final settings = SettingsController();
-  await settings.init();
+    final repository = BookRepository();
+    await repository.init();
 
-  // Initialize cloud voice settings (secure API key storage)
-  final cloudVoiceSettings = CloudVoiceSettings();
-  await cloudVoiceSettings.init();
+    final settings = SettingsController();
+    await settings.init();
 
-  // Initialize cloud TTS service with stored API keys
-  final cloudTtsService = CloudTtsService(
-    googleApiKey: cloudVoiceSettings.googleApiKey,
-  );
+    final cloudVoiceSettings = CloudVoiceSettings();
+    await cloudVoiceSettings.init();
 
-  final audioHandler = await initAudioService();
-  final neuralVoiceStore = NeuralVoiceStore();
-  await neuralVoiceStore.refreshStatus();
-  final ttsService = TtsService(
-    audioHandler: audioHandler,
-    cloudTts: cloudTtsService,
-    voiceStore: neuralVoiceStore,
-  );
-  await ttsService.init();
+    final cloudTtsService = CloudTtsService(
+      googleApiKey: cloudVoiceSettings.googleApiKey,
+    );
 
-  final catalogService = TtsCatalogService(ttsService: ttsService);
-  await catalogService.refresh();
+    final audioHandler = await initAudioService();
+    final neuralVoiceStore = NeuralVoiceStore();
+    await neuralVoiceStore.refreshStatus();
+    final ttsService = TtsService(
+      audioHandler: audioHandler,
+      cloudTts: cloudTtsService,
+      voiceStore: neuralVoiceStore,
+    );
+    await ttsService.init();
 
-  runApp(ReadsnViewApp(
-    repository: repository,
-    ttsService: ttsService,
-    settings: settings,
-    catalogService: catalogService,
-    cloudVoiceSettings: cloudVoiceSettings,
-    cloudTtsService: cloudTtsService,
-    neuralVoiceStore: neuralVoiceStore,
-  ));
+    final catalogService = TtsCatalogService(ttsService: ttsService);
+    await catalogService.refresh();
+
+    runApp(ReadsnViewApp(
+      repository: repository,
+      ttsService: ttsService,
+      settings: settings,
+      catalogService: catalogService,
+      cloudVoiceSettings: cloudVoiceSettings,
+      cloudTtsService: cloudTtsService,
+      neuralVoiceStore: neuralVoiceStore,
+    ));
+  }, (Object error, StackTrace stack) {
+    reportError(error, stack, source: 'zone');
+  });
 }
 
 class ReadsnViewApp extends StatelessWidget {
@@ -91,33 +97,35 @@ class ReadsnViewApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MultiProvider(
-      providers: [
-        ChangeNotifierProvider.value(value: repository),
-        ChangeNotifierProvider.value(value: ttsService),
-        ChangeNotifierProvider.value(value: settings),
-        ChangeNotifierProvider.value(value: catalogService),
-        ChangeNotifierProvider.value(value: cloudVoiceSettings),
-        Provider.value(value: cloudTtsService),
-        ChangeNotifierProvider.value(value: neuralVoiceStore),
-      ],
-      child: Consumer<SettingsController>(
-        builder: (context, settings, _) {
-          return MaterialApp(
-            onGenerateTitle: (context) =>
-                AppLocalizations.of(context).appTitle,
-            debugShowCheckedModeBanner: false,
-            theme: settings.lightThemeData,
-            darkTheme: settings.darkThemeData,
-            themeMode: settings.materialThemeMode,
-            locale: settings.locale,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: settings.onboardingSeen
-                ? const LibraryScreen()
-                : const WelcomeScreen(isFirstRun: true),
-          );
-        },
+    return ErrorOverlay(
+      child: MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: repository),
+          ChangeNotifierProvider.value(value: ttsService),
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider.value(value: catalogService),
+          ChangeNotifierProvider.value(value: cloudVoiceSettings),
+          Provider.value(value: cloudTtsService),
+          ChangeNotifierProvider.value(value: neuralVoiceStore),
+        ],
+        child: Consumer<SettingsController>(
+          builder: (context, settings, _) {
+            return MaterialApp(
+              onGenerateTitle: (context) =>
+                  AppLocalizations.of(context).appTitle,
+              debugShowCheckedModeBanner: false,
+              theme: settings.lightThemeData,
+              darkTheme: settings.darkThemeData,
+              themeMode: settings.materialThemeMode,
+              locale: settings.locale,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: settings.onboardingSeen
+                  ? const LibraryScreen()
+                  : const WelcomeScreen(isFirstRun: true),
+            );
+          },
+        ),
       ),
     );
   }

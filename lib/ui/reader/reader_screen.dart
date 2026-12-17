@@ -199,6 +199,12 @@ class _ReaderScreenState extends State<ReaderScreen>
     tts.onFinished = () {
       _saveProgress(_reader.currentWordIndex);
     };
+    tts.onPlaybackError = (message) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    };
   }
 
   /// Loads a non-PDF document (TXT/HTML/DOCX/EPUB/MOBI) into word tokens and blocks.
@@ -870,7 +876,6 @@ class _ReaderScreenState extends State<ReaderScreen>
     if (tts.state == TtsState.playing) {
       await tts.pause();
     } else {
-      // Ensure tts is loaded with current words/position.
       tts.load(
         words: _reader.words,
         startWordIndex: _reader.currentWordIndex,
@@ -882,12 +887,26 @@ class _ReaderScreenState extends State<ReaderScreen>
         _scrollToCurrentWord();
       };
       tts.onFinished = () => _saveProgress(_reader.currentWordIndex);
-      await tts.play();
-      final engineWarning = tts.engineWarning;
-      if (engineWarning != null && mounted) {
+      tts.onPlaybackError = (message) {
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(engineWarning)),
+          SnackBar(content: Text(message)),
         );
+      };
+      try {
+        await tts.play();
+        final engineWarning = tts.engineWarning;
+        if (engineWarning != null && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(engineWarning)),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Playback error: $e')),
+          );
+        }
       }
     }
   }

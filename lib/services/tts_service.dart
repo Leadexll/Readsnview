@@ -102,12 +102,30 @@ class TtsService extends ChangeNotifier {
   void Function(int wordIndex)? onWordChanged;
   void Function()? onFinished;
 
+  /// Fired on any TTS platform error so the reader can show a SnackBar.
+  void Function(String message)? onPlaybackError;
+
+  void _emitPlaybackError(String message) {
+    _engineWarning = message;
+    onPlaybackError?.call(message);
+  }
+
   Future<void> init() async {
-    // Keep chaining in our own hands: completion events must not (re)start
-    // playback; the awaited speak call drives the loop.
-    await _tts.awaitSpeakCompletion(true);
-    await _tts.setSpeechRate(0.5);
-    await _tts.setPitch(1.0);
+    try {
+      await _tts.awaitSpeakCompletion(true);
+    } catch (e) {
+      _emitPlaybackError('awaitSpeakCompletion failed: $e');
+    }
+    try {
+      await _tts.setSpeechRate(0.5);
+    } catch (e) {
+      _emitPlaybackError('setSpeechRate failed: $e');
+    }
+    try {
+      await _tts.setPitch(1.0);
+    } catch (e) {
+      _emitPlaybackError('setPitch failed: $e');
+    }
 
     _tts.setStartHandler(() {
       if (_state != TtsState.paused) _setState(TtsState.playing);
@@ -123,6 +141,7 @@ class TtsService extends ChangeNotifier {
     });
     _tts.setErrorHandler((msg) {
       _fallbackTimer?.cancel();
+      _emitPlaybackError('System TTS error: $msg');
       if (_state == TtsState.playing) _setState(TtsState.stopped);
     });
 
@@ -154,33 +173,50 @@ class TtsService extends ChangeNotifier {
 
   Future<void> setSpeed(double uiSpeed) async {
     _uiSpeed = uiSpeed.clamp(0.5, 2.0);
-    // Map 0.5x-2.0x to the flutter_tts Android range roughly 0.25-1.0.
-    await _tts.setSpeechRate((_uiSpeed / 2.0).clamp(0.1, 1.0));
+    try {
+      await _tts.setSpeechRate((_uiSpeed / 2.0).clamp(0.1, 1.0));
+    } catch (e) {
+      _emitPlaybackError('setSpeechRate failed: $e');
+    }
     notifyListeners();
   }
 
   Future<List<dynamic>> getVoices() async {
-    final voices = await _tts.getVoices;
-    return (voices as List?) ?? const [];
+    try {
+      final voices = await _tts.getVoices;
+      return (voices as List?) ?? const [];
+    } catch (e) {
+      _emitPlaybackError('getVoices failed: $e');
+      return const [];
+    }
   }
 
   Future<List<dynamic>> getLanguages() async {
     try {
       final languages = await _tts.getLanguages;
       return (languages as List?) ?? const [];
-    } catch (_) {
+    } catch (e) {
+      _emitPlaybackError('getLanguages failed: $e');
       return const [];
     }
   }
 
   Future<void> setVoice(Map<String, String> voice) async {
-    await _tts.setVoice(voice);
+    try {
+      await _tts.setVoice(voice);
+    } catch (e) {
+      _emitPlaybackError('setVoice failed: $e');
+    }
   }
 
   Future<void> setLanguage(String locale) async {
     final tag = locale.trim().replaceAll('_', '-');
     if (tag.isEmpty) return;
-    await _tts.setLanguage(tag);
+    try {
+      await _tts.setLanguage(tag);
+    } catch (e) {
+      _emitPlaybackError('setLanguage failed: $e');
+    }
   }
 
   /// Enables the offline neural voice for [languageCode] ('en'/'ta').
@@ -288,6 +324,29 @@ class TtsService extends ChangeNotifier {
     final service = await _currentCloudTts();
     if (service == null) return const [];
     return service.listVoices(languageCode: languageCode);
+  }
+
+  /// Synthesize a short sample for the given cloud voice and play it.
+  /// Returns null on success or the error message.
+  Future<String?> playCloudSample({
+    required String voiceName,
+    required String languageCode,
+  }) async {
+    final service = await _currentCloudTts();
+    if (service == null) return 'Cloud TTS not configured';
+    try {
+      final audio = await service.synthesize(
+        providerId: 'google',
+        text: 'Hello, this is a sample of the selected voice.',
+        languageCode: languageCode,
+        voiceName: voiceName,
+        speed: 1.0,
+      );
+      await _neural.playFileFromBytes(audio);
+      return null;
+    } catch (e) {
+      return '$e';
+    }
   }
 
   /// Kicks off model warm-up in the background (if the voice is downloaded).
@@ -432,28 +491,25 @@ class TtsService extends ChangeNotifier {
   }
 
   Future<void> _playNeural(int session) async {
-    // If the selected offline voice isn't downloaded, tell the user and use
-    // the system engine rather than crash/preparing-forever.
     if (!await isNeuralDownloaded()) {
-      _engineWarning =
-          'The ${_neuralVoiceId} offline voice isn’t downloaded yet. '
-          'Download it in the voice menu, or pick Google Cloud / system.';
+      _emitPlaybackError(
+          'The $_neuralVoiceId offline voice isn\'t downloaded yet. '
+          'Download it in the voice menu, or pick Google Cloud / system.');
       await _speakSystemLoop(session);
       return;
     }
     final voiceId = _neuralVoiceId;
 
     if (preparing == false && _neural.lastError == null && !_neural.isReady) {
-      // Nothing started yet; make sure the engine comes up here.
       preparing = true;
       notifyListeners();
       try {
         await _neural.ensureReady();
       } catch (e) {
-        _engineWarning = 'Offline voice unavailable: $e${_neural.lastError != null ? ' (${_neural.lastError})' : ''}';
+        _emitPlaybackError('Offline voice unavailable: $e'
+            '${_neural.lastError != null ? ' (${_neural.lastError})' : ''}');
         preparing = false;
         notifyListeners();
-        // Fall back to the system engine for this session.
         _fallbackToSystem();
         await _speakSystemLoop(session);
         return;
@@ -477,8 +533,7 @@ class TtsService extends ChangeNotifier {
           speed: _uiSpeed,
         );
       } catch (e) {
-        _engineWarning = 'Offline voice synthesis failed: $e';
-        // Something went wrong; try the system engine once.
+        _emitPlaybackError('Offline voice synthesis failed: $e');
         _fallbackToSystem();
         await _speakSystemLoop(session);
         return;
@@ -489,8 +544,7 @@ class TtsService extends ChangeNotifier {
       try {
         await _neural.playClip(clip);
       } catch (e) {
-        _engineWarning = 'Offline voice playback failed: $e';
-        // Playback error; fall back to the system engine.
+        _emitPlaybackError('Offline voice playback failed: $e');
         _fallbackToSystem();
         await _speakSystemLoop(session);
         return;
@@ -545,9 +599,8 @@ class TtsService extends ChangeNotifier {
           speed: _uiSpeed,
         );
       } catch (e) {
-        _engineWarning = 'Cloud voice failed: $e';
+        _emitPlaybackError('Cloud voice failed: $e');
         debugPrint('Cloud TTS error: $e');
-        // Fall back to system engine.
         _fallbackToCloudError();
         await _speakSystemLoop(session);
         return;
@@ -559,7 +612,7 @@ class TtsService extends ChangeNotifier {
       try {
         await _playCloudAudio(audioBytes, chunk, session);
       } catch (e) {
-        _engineWarning = 'Cloud voice playback failed: $e';
+        _emitPlaybackError('Cloud voice playback failed: $e');
         debugPrint('Cloud audio playback error: $e');
         _fallbackToCloudError();
         await _speakSystemLoop(session);
@@ -617,7 +670,12 @@ class TtsService extends ChangeNotifier {
 
       try {
         await _tts.speak(utterance);
-      } catch (_) {}
+      } catch (e) {
+        _emitPlaybackError('System voice speak failed: $e');
+        _fallbackTimer?.cancel();
+        if (session == _session) _setState(TtsState.stopped);
+        return;
+      }
       _fallbackTimer?.cancel();
       if (session != _session || _state != TtsState.playing) return;
 
@@ -641,7 +699,9 @@ class TtsService extends ChangeNotifier {
     if (isNeuralConfigured) await _neural.pause();
     try {
       await _tts.stop();
-    } catch (_) {}
+    } catch (e) {
+      _emitPlaybackError('System stop during pause failed: $e');
+    }
     _setState(TtsState.paused);
     _updateMediaSession(paused: true);
   }
@@ -652,7 +712,9 @@ class TtsService extends ChangeNotifier {
     if (isNeuralConfigured) await _neural.stop();
     try {
       await _tts.stop();
-    } catch (_) {}
+    } catch (e) {
+      _emitPlaybackError('System stop failed: $e');
+    }
     _setState(TtsState.stopped);
     _updateMediaSession(paused: true);
   }
@@ -728,7 +790,9 @@ class TtsService extends ChangeNotifier {
   @override
   void dispose() {
     _fallbackTimer?.cancel();
-    _tts.stop();
+    try {
+      _tts.stop();
+    } catch (_) {}
     _neural.dispose();
     super.dispose();
   }

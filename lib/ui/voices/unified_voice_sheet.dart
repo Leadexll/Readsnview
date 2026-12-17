@@ -1,12 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/l10n.dart';
 import '../../core/theme/app_theme.dart';
 import '../../services/cloud_tts_provider.dart';
+import '../../services/cloud_tts_service.dart';
 import '../../services/cloud_voice_settings.dart';
 import '../../services/language_names.dart';
 import '../../services/neural_voice_manifest.dart';
@@ -16,14 +16,6 @@ import '../../services/tts_service.dart';
 import 'cloud_voice_settings_sheet.dart';
 import 'voice_picker_sheet.dart';
 
-/// Offline voices are downloaded on first use. English male voices come from
-/// separate Piper models; Tamil has one. Config lives in
-/// lib/services/neural_voice_manifest.dart.
-
-/// Unified voice picker:
-///   1. Google Cloud voices (any language, searchable) — requires API key.
-///   2. Offline neural voices (English/Tamil, downloaded on first use).
-///   3. System voices.
 Future<void> showUnifiedVoiceSheet(
   BuildContext context, {
   required String languageCode,
@@ -38,17 +30,18 @@ Future<void> showUnifiedVoiceSheet(
       final cloudSettings = ctx.read<CloudVoiceSettings>();
       final tts = ctx.read<TtsService>();
       final voiceStore = ctx.watch<NeuralVoiceStore>();
+      final cloudTtsService = ctx.read<CloudTtsService>();
       final l10n = ctx.l10n;
-      final maxHeight = MediaQuery.sizeOf(ctx).height * 0.85;
+      final maxHeight = MediaQuery.sizeOf(ctx).height * 0.88;
 
       return SafeArea(
         top: false,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: maxHeight),
+        child: SizedBox(
+          height: maxHeight,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: MainAxisSize.max,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
@@ -63,7 +56,8 @@ Future<void> showUnifiedVoiceSheet(
                   subtitle: l10n.cloudVoiceSectionSubtitle,
                 ),
                 const SizedBox(height: Spacing.sm),
-                if (cloudSettings.isGoogleConfigured)
+                if (cloudSettings.isGoogleConfigured ||
+                    cloudTtsService.hasAnyProvider)
                   Flexible(
                     child: _CloudVoicesSection(
                       initialLanguageCode: code,
@@ -105,57 +99,53 @@ Future<void> showUnifiedVoiceSheet(
 
                 const Divider(height: Spacing.lg),
 
-                // ---- Offline neural voices (English / Tamil) ----
+                // ---- Offline neural voices (always visible) ----
                 _SectionHeader(
                   title: l10n.cloudVoiceBundledSectionTitle,
                   subtitle: l10n.cloudVoiceBundledSectionSubtitle,
                 ),
                 const SizedBox(height: Spacing.sm),
-                if (code == 'en' || code == 'ta') ...[
-                  for (final spec in voiceStore.voicesForLanguage(code))
-                    _OfflineVoiceTile(
-                      spec: spec,
-                      status: voiceStore.statusOf(spec.id),
-                      label: _labelForKey(context, spec.labelKey),
-                      selected: !settings.isUsingCloudVoice(code) &&
-                          settings.neuralVoiceSidFor(code) ==
-                              TtsService.neuralSidForVoiceId(spec.id),
-                      onSelect: () async {
-                        Navigator.of(context).pop();
-                        final sid = TtsService.neuralSidForVoiceId(spec.id);
-                        await settings.setNeuralVoiceSid(code, sid);
-                        await settings.clearCloudVoiceFor(code);
-                        tts.configureNeural(languageCode: code, sid: sid);
-                        tts.disableCloudVoice();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(l10n.voiceUpdated)),
-                        );
-                      },
-                      onDownload: () async {
-                        await voiceStore.download(spec.id);
-                        if (!context.mounted) return;
-                        final sid = TtsService.neuralSidForVoiceId(spec.id);
-                        await settings.setNeuralVoiceSid(code, sid);
-                        await settings.clearCloudVoiceFor(code);
-                        tts.configureNeural(languageCode: code, sid: sid);
-                        tts.disableCloudVoice();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('${_labelForKey(context, spec.labelKey)} ready. Tap Play.'),
-                          ),
-                        );
-                      },
-                    ),
-                ] else
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: Spacing.xs),
-                    child: Text(
-                      'Offline voices are for English and Tamil. '
-                      'Use Google Cloud for this language.',
-                      style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                            color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                          ),
-                    ),
+                for (final spec in neuralVoiceManifest)
+                  _OfflineVoiceTile(
+                    spec: spec,
+                    status: voiceStore.statusOf(spec.id),
+                    label: _labelForKey(context, spec.labelKey),
+                    selected: !settings.isUsingCloudVoice(code) &&
+                        code == spec.language &&
+                        settings.neuralVoiceSidFor(code) ==
+                            TtsService.neuralSidForVoiceId(spec.id),
+                    onSelect: () async {
+                      Navigator.of(context).pop();
+                      final sid = TtsService.neuralSidForVoiceId(spec.id);
+                      await settings.setNeuralVoiceSid(
+                          spec.language, sid);
+                      await settings.clearCloudVoiceFor(spec.language);
+                      tts.configureNeural(
+                          languageCode: spec.language, sid: sid);
+                      tts.disableCloudVoice();
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(l10n.voiceUpdated)),
+                      );
+                    },
+                    onDownload: () async {
+                      await voiceStore.download(spec.id);
+                      if (!context.mounted) return;
+                      final sid =
+                          TtsService.neuralSidForVoiceId(spec.id);
+                      await settings.setNeuralVoiceSid(
+                          spec.language, sid);
+                      await settings.clearCloudVoiceFor(spec.language);
+                      tts.configureNeural(
+                          languageCode: spec.language, sid: sid);
+                      tts.disableCloudVoice();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                              '${_labelForKey(context, spec.labelKey)} ready. Tap Play.'),
+                        ),
+                      );
+                    },
                   ),
 
                 const Divider(),
@@ -169,7 +159,8 @@ Future<void> showUnifiedVoiceSheet(
                     Navigator.of(ctx).pop();
                     tts.disableNeural();
                     tts.disableCloudVoice();
-                    await showVoicePicker(context, initialLanguageCode: code);
+                    await showVoicePicker(
+                        context, initialLanguageCode: code);
                   },
                 ),
               ],
@@ -197,7 +188,6 @@ String _labelForKey(BuildContext context, String key) {
 
 class _SectionHeader extends StatelessWidget {
   const _SectionHeader({required this.title, required this.subtitle});
-
   final String title;
   final String subtitle;
 
@@ -225,14 +215,16 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-/// Google Cloud voices: searchable language dropdown + searchable voice list.
+// --------------------------------------------------------
+// Cloud voices section
+// --------------------------------------------------------
+
 class _CloudVoicesSection extends StatefulWidget {
   const _CloudVoicesSection({
     required this.initialLanguageCode,
     required this.currentVoice,
     required this.onVoiceSelected,
   });
-
   final String initialLanguageCode;
   final String? currentVoice;
   final void Function(CloudVoice voice, String locale) onVoiceSelected;
@@ -245,13 +237,13 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
   List<CloudVoice> _allVoices = const [];
   bool _loading = true;
   String? _error;
+  int _statusCode = 0;
 
-  // Language selection state.
-  String? _selectedLanguage; // full code, e.g. "hi-IN"
+  String? _selectedLanguage;
   String _languageQuery = '';
-
-  // Voice search state.
   String _voiceQuery = '';
+  bool _playingSample = false;
+  String? _sampleError;
 
   @override
   void initState() {
@@ -263,6 +255,7 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
     setState(() {
       _loading = true;
       _error = null;
+      _statusCode = 0;
     });
     try {
       final tts = context.read<TtsService>();
@@ -274,13 +267,20 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
         _selectedLanguage = _resolveInitialLanguage(voices);
       });
     } catch (e) {
-      debugPrint('cloud voices fetch error: $e');
+      final message = '$e';
+      final code = _extractStatusCode(message);
       if (!mounted) return;
       setState(() {
-        _error = '$e';
+        _error = message;
+        _statusCode = code;
         _loading = false;
       });
     }
+  }
+
+  int _extractStatusCode(String message) {
+    final match = RegExp(r'(\d{3})').firstMatch(message);
+    return match != null ? int.tryParse(match.group(1)!) ?? 0 : 0;
   }
 
   String? _resolveInitialLanguage(List<CloudVoice> voices) {
@@ -299,137 +299,6 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
     return bySubtag ?? first;
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-
-    if (_loading) {
-      return const Padding(
-        padding: EdgeInsets.all(Spacing.md),
-        child: Center(child: CircularProgressIndicator()),
-      );
-    }
-    if (_error != null) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: Spacing.sm),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.error_outline, color: Theme.of(context).colorScheme.error),
-            const SizedBox(height: Spacing.sm),
-            Text(
-              _error!,
-              style: Theme.of(context).textTheme.bodySmall,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: Spacing.sm),
-            FilledButton.tonal(onPressed: _fetch, child: Text(l10n.retry)),
-          ],
-        ),
-      );
-    }
-    if (_allVoices.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: Spacing.sm),
-        child: Text(
-          'No voices returned by Google. This usually means the API key is '
-          'restricted (per-app/IP). It works in a browser? Open Google Cloud '
-          'Console › APIs & Services › Credentials and lift/loosen the '
-          'restriction on the key.',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      );
-    }
-
-    final languages = _availableLanguages();
-    final selectedLang = _selectedLanguage;
-    final voices = selectedLang == null
-        ? <CloudVoice>[]
-        : _voicesFor(selectedLang);
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Searchable language dropdown.
-        TextField(
-          onChanged: (v) => setState(() => _languageQuery = v),
-          decoration: InputDecoration(
-            isDense: true,
-            prefixIcon: const Icon(Icons.search, size: 20),
-            hintText: 'Search languages (e.g. Hindi, Tamil, English)',
-            border: const OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: Spacing.xs),
-        SizedBox(
-          height: 160,
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              for (final entry in languages)
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.language, size: 20),
-                  title: Text(
-                    '${entry.name} — ${entry.code}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: entry.code == selectedLang
-                      ? Icon(Icons.check,
-                          color: Theme.of(context).colorScheme.primary)
-                      : Text('${entry.voiceCount}'),
-                  onTap: () =>
-                      setState(() {
-                        _selectedLanguage = entry.code;
-                        _voiceQuery = '';
-                      }),
-                ),
-              if (languages.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(Spacing.md),
-                  child: Text('No languages match your search.'),
-                ),
-            ],
-          ),
-        ),
-
-        if (selectedLang != null) ...[
-          const Divider(),
-          TextField(
-            onChanged: (v) => setState(() => _voiceQuery = v),
-            decoration: InputDecoration(
-              isDense: true,
-              prefixIcon: const Icon(Icons.search, size: 20),
-              hintText: 'Search voices…',
-              border: const OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: Spacing.xs),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 220),
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                for (final voice in voices)
-                  _CloudVoiceTile(
-                    voice: voice,
-                    isSelected:
-                        widget.currentVoice != null &&
-                        voice.name == widget.currentVoice &&
-                        voice.languageCode == selectedLang,
-                    onTap: () => widget.onVoiceSelected(voice, selectedLang),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
   List<_CloudLanguage> _availableLanguages() {
     final byCode = <String, List<CloudVoice>>{};
     for (final v in _allVoices) {
@@ -441,13 +310,19 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
       final name = _languageDisplayName(code);
       final haystack = '$code $name'.toLowerCase();
       if (query.isNotEmpty && !haystack.contains(query)) return;
-      result.add(_CloudLanguage(code: code, name: name, voiceCount: voices.length));
+      result.add(
+          _CloudLanguage(code: code, name: name, voiceCount: voices.length));
     });
     result.sort((a, b) {
       final byName = a.name.compareTo(b.name);
       return byName != 0 ? byName : a.code.compareTo(b.code);
     });
     return result;
+  }
+
+  String _languageDisplayName(String code) {
+    final names = languageNamesFor(languageSubtag(code));
+    return names.english.isEmpty ? code : names.english;
   }
 
   List<CloudVoice> _voicesFor(String languageCode) {
@@ -461,9 +336,227 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
         .toList(growable: false);
   }
 
-  String _languageDisplayName(String code) {
-    final names = languageNamesFor(languageSubtag(code));
-    return names.english.isEmpty ? code : names.english;
+  /// Group voices by quality tier (Neural2 → WaveNet → Standard → …).
+  List<_VoiceGroup> _groupedVoices(List<CloudVoice> voices) {
+    final tiers = <String, List<CloudVoice>>{};
+    for (final v in voices) {
+      final tag = _familyTag(v.name);
+      final key = tag.isNotEmpty ? tag : 'Other';
+      tiers.putIfAbsent(key, () => []).add(v);
+    }
+    final ordered = <String>[
+      'Chirp3-HD',
+      'Neural2',
+      'WaveNet',
+      'Studio',
+      'Standard',
+      'Custom',
+      'Journal',
+      'Other',
+    ];
+    final result = <_VoiceGroup>[];
+    for (final tier in ordered) {
+      final list = tiers[tier];
+      if (list != null && list.isNotEmpty) {
+        result.add(_VoiceGroup(label: tier, voices: list));
+        tiers.remove(tier);
+      }
+    }
+    for (final entry in tiers.entries) {
+      result.add(_VoiceGroup(label: entry.key, voices: entry.value));
+    }
+    return result;
+  }
+
+  String _familyTag(String name) {
+    const families = <String>[
+      'Chirp3-HD',
+      'Neural2',
+      'WaveNet',
+      'Studio',
+      'Standard',
+      'Custom',
+      'Journal',
+    ];
+    for (final f in families) {
+      if (name.contains(f)) return f;
+    }
+    return '';
+  }
+
+  Future<void> _playSample(String voiceName, String languageCode) async {
+    setState(() {
+      _playingSample = true;
+      _sampleError = null;
+    });
+    final tts = context.read<TtsService>();
+    final err = await tts.playCloudSample(
+      voiceName: voiceName,
+      languageCode: languageCode,
+    );
+    if (!mounted) return;
+    setState(() {
+      _playingSample = false;
+      _sampleError = err;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+
+    if (_loading) {
+      return const Padding(
+        padding: EdgeInsets.all(Spacing.md),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_error != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: Spacing.sm),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.error_outline,
+                color: Theme.of(context).colorScheme.error),
+            const SizedBox(height: Spacing.sm),
+            Text(
+              _error!,
+              style: Theme.of(context).textTheme.bodySmall,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: Spacing.sm),
+            FilledButton.tonal(
+                onPressed: _fetch, child: Text(l10n.retry)),
+          ],
+        ),
+      );
+    }
+    if (_allVoices.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: Spacing.sm),
+        child: Text(
+          'No voices returned by Google. '
+          '${_statusCode > 0 ? 'HTTP $_statusCode. ' : ''}'
+          'This usually means the API key is restricted (per-app/IP). '
+          'Open Google Cloud Console › APIs & Services › Credentials '
+          'and lift/loosen the restriction on the key.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      );
+    }
+
+    final languages = _availableLanguages();
+    final selectedLang = _selectedLanguage;
+    final voices = selectedLang == null ? <CloudVoice>[] : _voicesFor(selectedLang);
+    final groups = _groupedVoices(voices);
+
+    return Column(
+      mainAxisSize: MainAxisSize.max,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Language search
+        TextField(
+          onChanged: (v) => setState(() => _languageQuery = v),
+          decoration: InputDecoration(
+            isDense: true,
+            prefixIcon: const Icon(Icons.search, size: 20),
+            hintText: 'Search languages (e.g. Tamil, English, Hindi)',
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: Spacing.xs),
+        // Language dropdown
+        SizedBox(
+          height: 140,
+          child: ListView(
+            children: [
+              for (final entry in languages)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.language, size: 20),
+                  title: Text(
+                    '${entry.name} — ${entry.code}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: entry.code == selectedLang
+                      ? Icon(Icons.check, color: scheme.primary)
+                      : Text('${entry.voiceCount}'),
+                  onTap: () => setState(() {
+                    _selectedLanguage = entry.code;
+                    _voiceQuery = '';
+                  }),
+                ),
+              if (languages.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(Spacing.md),
+                  child: Text('No languages match your search.'),
+                ),
+            ],
+          ),
+        ),
+
+        if (selectedLang != null) ...[
+          const Divider(),
+          // Voice search
+          TextField(
+            onChanged: (v) => setState(() => _voiceQuery = v),
+            decoration: InputDecoration(
+              isDense: true,
+              prefixIcon: const Icon(Icons.search, size: 20),
+              hintText: 'Search voices…',
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: Spacing.xs),
+          // Voice list grouped by quality
+          Flexible(
+            child: ListView(
+              children: [
+                if (voices.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(Spacing.md),
+                    child: Text('No voices match your search.'),
+                  )
+                else
+                  for (final group in groups) ...[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                          vertical: Spacing.xs),
+                      child: Text(
+                        '${group.label}  ·  ${group.voices.length}',
+                        style: Theme.of(context)
+                            .textTheme
+                            .labelMedium
+                            ?.copyWith(
+                              color: scheme.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                    ),
+                    for (final voice in group.voices)
+                      _CloudVoiceTile(
+                        voice: voice,
+                        isSelected: widget.currentVoice != null &&
+                            voice.name == widget.currentVoice &&
+                            voice.languageCode == selectedLang,
+                        playingSample: _playingSample,
+                        sampleError: _sampleError,
+                        onTap: () =>
+                            widget.onVoiceSelected(voice, selectedLang),
+                        onPlaySample: () =>
+                            _playSample(voice.name, selectedLang),
+                      ),
+                  ],
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
   }
 }
 
@@ -473,32 +566,40 @@ class _CloudLanguage {
     required this.name,
     required this.voiceCount,
   });
-
   final String code;
   final String name;
   final int voiceCount;
+}
+
+class _VoiceGroup {
+  const _VoiceGroup({required this.label, required this.voices});
+  final String label;
+  final List<CloudVoice> voices;
 }
 
 class _CloudVoiceTile extends StatelessWidget {
   const _CloudVoiceTile({
     required this.voice,
     required this.isSelected,
+    required this.playingSample,
+    required this.sampleError,
     required this.onTap,
+    required this.onPlaySample,
   });
-
   final CloudVoice voice;
   final bool isSelected;
+  final bool playingSample;
+  final String? sampleError;
   final VoidCallback onTap;
+  final VoidCallback onPlaySample;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final display = _displayName(voice.name);
-    final family = _familyTag(voice.name);
     final gender = _genderLabel(voice.ssmlGender);
-    final subtitle = [family, gender]
-        .where((s) => s.isNotEmpty)
-        .join(' • ');
+    final quality = _qualityTag(voice.name);
+    final subtitle = [quality, gender].where((s) => s.isNotEmpty).join(' • ');
 
     return ListTile(
       dense: true,
@@ -506,9 +607,33 @@ class _CloudVoiceTile extends StatelessWidget {
       leading: const Icon(Icons.cloud_outlined, size: 20),
       title: Text(display, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: subtitle.isEmpty ? null : Text(subtitle),
-      trailing: isSelected
-          ? Icon(Icons.check, color: scheme.primary)
-          : null,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (sampleError != null)
+            Icon(Icons.error_outline,
+                size: 18, color: scheme.error)
+          else if (playingSample)
+            const SizedBox(
+                width: 16,
+                height: 16,
+                child:
+                    CircularProgressIndicator(strokeWidth: 2))
+          else
+            IconButton(
+              icon: const Icon(Icons.volume_up, size: 20),
+              tooltip: 'Play sample',
+              onPressed: onPlaySample,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(
+                  minWidth: 32, minHeight: 32),
+            ),
+          if (isSelected) ...[
+            const SizedBox(width: Spacing.xs),
+            Icon(Icons.check, color: scheme.primary),
+          ],
+        ],
+      ),
       selected: isSelected,
       onTap: onTap,
     );
@@ -520,7 +645,7 @@ class _CloudVoiceTile extends StatelessWidget {
     return name;
   }
 
-  String _familyTag(String name) {
+  String _qualityTag(String name) {
     const families = <String>[
       'Chirp3-HD',
       'Neural2',
@@ -550,6 +675,10 @@ class _CloudVoiceTile extends StatelessWidget {
   }
 }
 
+// --------------------------------------------------------
+// Offline voice tile
+// --------------------------------------------------------
+
 class _OfflineVoiceTile extends StatelessWidget {
   const _OfflineVoiceTile({
     required this.spec,
@@ -559,7 +688,6 @@ class _OfflineVoiceTile extends StatelessWidget {
     required this.onSelect,
     required this.onDownload,
   });
-
   final NeuralVoiceSpec spec;
   final DownloadedVoiceStatus status;
   final String label;
