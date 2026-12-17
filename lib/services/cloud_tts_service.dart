@@ -53,4 +53,17 @@ class CloudTtsService {
       pitch: pitch,
     );
   }
+
+  /// Fetch available voices for a language from a provider.
+  Future<List<CloudVoice>> listVoices({
+    required String providerId,
+    required String languageCode,
+  }) async {
+    final provider = _providers[providerId];
+    if (provider == null) {
+      throw CloudTtsException('Provider "$providerId" not configured');
+    }
+
+    return provider.listVoices(languageCode: languageCode);
+  }
 }

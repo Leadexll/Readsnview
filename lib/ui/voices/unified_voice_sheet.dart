@@ -8,8 +8,8 @@ import '../../core/theme/app_theme.dart';
 import '../../services/cloud_voice_settings.dart';
 import '../../services/language_names.dart';
 import '../../services/settings_controller.dart';
-import '../../services/tts_service.dart';
-import 'cloud_voice_settings_sheet.dart';
+import '../../services/tts_service.dart'
+import 'cloud_voice_settings_sheet.dart'
 import 'voice_picker_sheet.dart';
 
 /// Bundled offline neural voices.
@@ -21,8 +21,9 @@ const _neuralVoices = <String, List<(int sid, String key)>>{
   'ta': [(0, 'neuralVoiceTamil')],
 };
 
-/// Cloud voice options (Google Cloud TTS).
-const _cloudVoices = <String, List<(String voiceName, String key)>>{
+/// Cloud voice options (Google Cloud TTS) - populated dynamically.
+/// Kept as fallback for when API is not configured or fails.
+const _fallbackCloudVoices = <String, List<(String voiceName, String key)>>{
   'en-US': [('en-US-Neural2-A', 'neuralVoiceEnglishUs')],
   'en-GB': [('en-GB-Neural2-A', 'neuralVoiceEnglishUk')],
   'ta-IN': [('ta-IN-Standard-A', 'neuralVoiceTamil')],
@@ -69,28 +70,22 @@ Future<void> showUnifiedVoiceSheet(
               ),
               const SizedBox(height: Spacing.sm),
               if (cloudSettings.isGoogleConfigured) ...[
-                for (final entry in _cloudVoices.entries)
-                  if (entry.key.startsWith(code))
-                    for (final (voiceName, key) in entry.value)
-                      _CloudVoiceTile(
-                        voiceName: voiceName,
-                        label: _getVoiceLabel(ctx, key),
-                        provider: 'Google Cloud TTS',
-                        isSelected:
-                            settings.selectedCloudVoiceFor(code) == voiceName,
-                        onTap: () async {
-                          Navigator.of(ctx).pop();
-                          await settings.setCloudVoiceFor(code, voiceName);
-                          tts.configureCloudVoice(
-                            languageCode: code,
-                            voiceName: voiceName,
-                            providerId: 'google',
-                          );
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(l10n.voiceUpdated)),
-                          );
-                        },
-                      ),
+                _CloudVoicesSection(
+                  languageCode: code,
+                  currentVoice: settings.selectedCloudVoiceFor(code),
+                  onVoiceSelected: (voiceName) async {
+                    Navigator.of(ctx).pop();
+                    await settings.setCloudVoiceFor(code, voiceName);
+                    tts.configureCloudVoice(
+                      languageCode: code,
+                      voiceName: voiceName,
+                      providerId: 'google',
+                    );
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(l10n.voiceUpdated)),
+                    );
+                  },
+                ),
               ] else ...[
                 ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -202,7 +197,110 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-class _CloudVoiceTile extends StatelessWidget {
+/// A section that fetches and displays cloud voices for a language.
+class _CloudVoicesSection extends StatefulWidget {
+  const _CloudVoicesSection({
+    required this.languageCode,
+    required this.currentVoice,
+    required this.onVoiceSelected,
+  });
+
+  final String languageCode;
+  final String? currentVoice;
+  final ValueChanged<String> onVoiceSelected;
+
+  @override
+  State<_CloudVoicesSection> createState() => _CloudVoicesSectionState();
+}
+
+class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
+  List<CloudVoice> _voices = [];
+  bool _isLoading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchVoices();
+  }
+
+  Future<void> _fetchVoices() async {
+    final tts = context.read<TtsService>();
+    try {
+      final voices = await tts.listCloudVoices(languageCode: widget.languageCode);
+      if (mounted) {
+        setState(() {
+          _voices = voices;
+          _error = null;
+        });
+      } catch (e) {
+        setState(() {
+          _error = e.toString();
+        });
+      }
+    }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+
+    if (_isLoading) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(Spacing.md),
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    if (_error != null) {
+      return _ErrorView(
+        error: _error,
+        onRetry: _fetchVoices,
+      );
+    }
+
+    if (_voices.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(Spacing.md),
+          child: Text(
+            'No voices available for this language',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+          ),
+        );
+      });
+    }
+
+    return Column(
+      children: _voices.map((voice) {
+        final isSelected = _CloudVoiceTile._isVoiceSelected(voice.name, widget.currentVoice);
+        return _CloudVoiceTile(
+          voiceName: voice.name,
+          label: _getVoiceLabelForVoice(voice),
+          provider: 'Google Cloud TTS',
+          isSelected: voice.name == widget.currentVoice,
+          onTap: () => widget.onVoiceSelected(voice.name),
+        );
+      }).toList(),
+    );
+  }
+
+  String _getVoiceLabelForVoice(CloudVoice voice) {
+    // Extract a user-friendly label from the voice name
+    String name = voice.name;
+    // Remove language code prefix if present (e.g., "en-US-" -> "")
+    if (name.contains('-')) {
+      final parts = name.split('-');
+      if (parts.length >= 3) {
+        return parts.sublist(2).join('-');
+      }
+    }
+    return voice.name;
+  }
+}
   const _CloudVoiceTile({
     required this.voiceName,
     required this.label,

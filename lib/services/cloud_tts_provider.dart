@@ -28,6 +28,35 @@ abstract class CloudTtsProvider {
 
   /// Check if the provider is configured (has API key).
   Future<bool> isConfigured();
+
+  /// Fetch available voices for a language.
+  Future<List<CloudVoice>> listVoices({
+    required String languageCode,
+  });
+}
+
+/// Represents a cloud TTS voice.
+class CloudVoice {
+  const CloudVoice({
+    required this.name,
+    required this.languageCode,
+    required this.ssmlGender,
+    required this.naturalSampleRateHertz,
+  });
+
+  final String name;
+  final String languageCode;
+  final String ssmlGender;
+  final int naturalSampleRateHertz;
+
+  factory CloudVoice.fromJson(Map<String, dynamic> json) {
+    return CloudVoice(
+      name: json['name'] as String,
+      languageCode: json['languageCode'] as String,
+      ssmlGender: json['ssmlGender'] as String,
+      naturalSampleRateHertz: json['naturalSampleRateHertz'] as int,
+    );
+  }
 }
 
 /// Google Cloud Text-to-Speech provider.
@@ -43,7 +72,11 @@ class GoogleCloudTtsProvider implements CloudTtsProvider {
   String get id => 'google';
 
   @override
-  List<String> get supportedLanguages => ['en-US', 'en-GB', 'ta-IN'];
+  List<String> get supportedLanguages => const [
+    'en-US',
+    'en-GB',
+    'ta-IN',
+  ];
 
   @override
   Future<bool> isConfigured() async => apiKey.isNotEmpty;
@@ -93,6 +126,37 @@ class GoogleCloudTtsProvider implements CloudTtsProvider {
 
     return base64Decode(audioContent);
   }
+
+  @override
+  Future<List<CloudVoice>> listVoices({
+    required String languageCode,
+  }) async {
+    if (apiKey.isEmpty) {
+      throw CloudTtsException('API key not configured');
+    }
+
+    final url = Uri.parse(
+      'https://texttospeech.googleapis.com/v1/voices?key=$apiKey',
+    );
+
+    final response = await http.get(
+      Uri.parse('${url}&languageCode=$languageCode'),
+    );
+
+    if (response.statusCode != 200) {
+      throw CloudTtsException(
+        'Google TTS list voices failed: ${response.statusCode} ${response.body}',
+      );
+    }
+
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    final voices = data['voices'] as List<dynamic>?;
+    if (voices == null) return const [];
+
+    return voices
+        .map((v) => CloudVoice.fromJson(v as Map<String, dynamic>))
+        .toList();
+  }
 }
 
 /// Exception for cloud TTS errors.
@@ -103,3 +167,6 @@ class CloudTtsException implements Exception {
   @override
   String toString() => message;
 }
+
+/// Re-export CloudVoice for convenience.
+export 'cloud_tts_provider.dart' show CloudVoice;
