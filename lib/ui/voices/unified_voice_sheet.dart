@@ -70,12 +70,12 @@ Future<void> showUnifiedVoiceSheet(
                 subtitle: l10n.cloudVoiceSectionSubtitle,
               ),
               const SizedBox(height: Spacing.sm),
-              if (cloudSettings.isGoogleConfigured) ...[
+              if (cloudSettings.isGoogleConfigured)
                 _CloudVoicesSection(
                   languageCode: code,
                   currentVoice: settings.selectedCloudVoiceFor(code),
                   onVoiceSelected: (voiceName) async {
-                    Navigator.of(ctx).pop();
+                    Navigator.of(context).pop();
                     await settings.setCloudVoiceFor(code, voiceName);
                     tts.configureCloudVoice(
                       languageCode: code,
@@ -86,8 +86,8 @@ Future<void> showUnifiedVoiceSheet(
                       SnackBar(content: Text(l10n.voiceUpdated)),
                     );
                   },
-                ),
-              ] else ...[
+              )
+              else ...[
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.cloud_outlined),
@@ -279,6 +279,7 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
           ),
         ),
       );
+    }
 
     if (_voices.isEmpty) {
       return Center(
@@ -295,16 +296,16 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
     }
 
     return Column(
-              children: _voices.map((voice) {
-              final isSelected = voice.name == widget.currentVoice;
-              return _CloudVoiceTile(
-                voiceName: voice.name,
-                label: _getVoiceLabelForVoice(voice),
-                provider: 'Google Cloud TTS',
-                isSelected: voice.name == widget.currentVoice,
-                onTap: () => widget.onVoiceSelected(voice.name),
-              );
-            }).toList(),
+      children: _voices.map((voice) {
+        final isSelected = voice.name == widget.currentVoice;
+        return _CloudVoiceTile(
+          voiceName: voice.name,
+          label: _getVoiceLabelForVoice(voice),
+          provider: 'Google Cloud TTS',
+          isSelected: voice.name == widget.currentVoice,
+          onTap: () => widget.onVoiceSelected(voice.name),
+        );
+      }).toList(),
     );
   }
 
@@ -321,6 +322,70 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
     return voice.name;
   }
 }
+
+class _CloudVoiceTile extends StatelessWidget {
+  const _CloudVoiceTile({
+    required this.voiceName,
+    required this.label,
+    required this.provider,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final String voiceName;
+  final String label;
+  final String provider;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.cloud_outlined),
+      title: Text(label),
+      subtitle: Text(provider),
+      selected: voiceName == widget.currentVoice,
+      trailing: voiceName == widget.currentVoice
+          ? Icon(Icons.check, color: Theme.of(context).colorScheme.primary)
+          : null,
+      onTap: onTap,
+    );
+  }
+}
+
+/// A section header with title and subtitle.
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.title, required this.subtitle});
+
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                color: scheme.primary,
+                fontWeight: FontWeight.w600,
+              ),
+        ),
+        Text(
+          subtitle,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CloudVoiceTile extends StatelessWidget {
   const _CloudVoiceTile({
     required this.voiceName,
     required this.label,
@@ -347,6 +412,36 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
           ? Icon(Icons.check, color: Theme.of(context).colorScheme.primary)
           : null,
       onTap: onTap,
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.title, required this.subtitle});
+
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                color: scheme.primary,
+                fontWeight: FontWeight.w600,
+              ),
+        ),
+        Text(
+          subtitle,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+        ),
+      ],
     );
   }
 }
