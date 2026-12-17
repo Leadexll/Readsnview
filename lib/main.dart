@@ -33,11 +33,13 @@ Future<void> main() async {
   registerParserFactory(BookFormat.html, const HtmlParserFactory());
   registerParserFactory(BookFormat.mobi, const MobiParserFactory());
 
-  // Init every service individually so a failure in one never blocks runApp.
+  // Init every service individually, each with a 5 s timeout so a hang
+  // never black-screens the app.
+
   BookRepository? repository;
   try {
     repository = BookRepository();
-    await repository.init();
+    await repository.init().timeout(const Duration(seconds: 5));
   } catch (e, st) {
     reportError(e, st, source: 'repository');
   }
@@ -45,7 +47,7 @@ Future<void> main() async {
   SettingsController? settings;
   try {
     settings = SettingsController();
-    await settings.init();
+    await settings.init().timeout(const Duration(seconds: 5));
   } catch (e, st) {
     reportError(e, st, source: 'settings');
   }
@@ -54,7 +56,7 @@ Future<void> main() async {
   CloudTtsService? cloudTtsService;
   try {
     cloudVoiceSettings = CloudVoiceSettings();
-    await cloudVoiceSettings.init();
+    await cloudVoiceSettings.init().timeout(const Duration(seconds: 5));
     cloudTtsService = CloudTtsService(
       googleApiKey: cloudVoiceSettings.googleApiKey,
     );
@@ -64,7 +66,7 @@ Future<void> main() async {
 
   ReadsnViewAudioHandler? audioHandler;
   try {
-    audioHandler = await initAudioService();
+    audioHandler = await initAudioService().timeout(const Duration(seconds: 5));
   } catch (e, st) {
     reportError(e, st, source: 'audio');
   }
@@ -72,7 +74,7 @@ Future<void> main() async {
   NeuralVoiceStore? neuralVoiceStore;
   try {
     neuralVoiceStore = NeuralVoiceStore();
-    await neuralVoiceStore.refreshStatus();
+    await neuralVoiceStore.refreshStatus().timeout(const Duration(seconds: 5));
   } catch (e, st) {
     reportError(e, st, source: 'voiceStore');
   }
@@ -84,7 +86,7 @@ Future<void> main() async {
       cloudTts: cloudTtsService,
       voiceStore: neuralVoiceStore ?? NeuralVoiceStore(),
     );
-    await ttsService.init();
+    await ttsService.init().timeout(const Duration(seconds: 5));
   } catch (e, st) {
     reportError(e, st, source: 'tts');
   }
@@ -95,7 +97,7 @@ Future<void> main() async {
         ttsService: ttsService ?? TtsService(
       audioHandler: audioHandler ?? ReadsnViewAudioHandler(),
     ));
-    await catalogService.refresh();
+    await catalogService.refresh().timeout(const Duration(seconds: 5));
   } catch (e, st) {
     reportError(e, st, source: 'catalog');
   }
