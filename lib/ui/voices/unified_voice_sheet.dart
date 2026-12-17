@@ -75,7 +75,7 @@ Future<void> showUnifiedVoiceSheet(
                   languageCode: code,
                   currentVoice: settings.selectedCloudVoiceFor(code),
                   onVoiceSelected: (voiceName) async {
-                    Navigator.of(context).pop();
+                    Navigator.of(ctx).pop();
                     await settings.setCloudVoiceFor(code, voiceName);
                     tts.configureCloudVoice(
                       languageCode: code,
@@ -222,7 +222,10 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
   @override
   void initState() {
     super.initState();
-    _fetchVoices();
+    // Use addPostFrameCallback to ensure context is available
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _fetchVoices();
+    });
   }
 
   Future<void> _fetchVoices() async {
@@ -234,10 +237,18 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
           _voices = voices;
           _error = null;
         });
-      } catch (e) {
-        setState(() {
-          _error = e.toString();
-        });
+      } catch (err) {
+        if (mounted) {
+          setState(() {
+            _error = e.toString();
+          });
+        }
+      } catch (err) {
+        if (mounted) {
+          setState(() {
+            _error = err.toString();
+          }
+        }
       }
     }
 
@@ -272,7 +283,7 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
               ),
               const SizedBox(height: Spacing.md),
               FilledButton(
-                onPressed: _fetchVoices,
+                onPressed: () => _fetchVoices(),
                 child: Text(l10n.retry),
               ),
             ],
@@ -340,6 +351,7 @@ class _CloudVoiceTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isSelected = voiceName == widget.currentVoice;
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: const Icon(Icons.cloud_outlined),
@@ -354,7 +366,6 @@ class _CloudVoiceTile extends StatelessWidget {
   }
 }
 
-/// A section header with title and subtitle.
 class _SectionHeader extends StatelessWidget {
   const _SectionHeader({required this.title, required this.subtitle});
 
@@ -402,6 +413,7 @@ class _CloudVoiceTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isSelected = voiceName == widget.currentVoice;
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: const Icon(Icons.cloud_outlined),
