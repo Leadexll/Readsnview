@@ -7,6 +7,7 @@ import 'models/book_format.dart';
 import 'services/audio_handler.dart';
 import 'services/cloud_tts_service.dart';
 import 'services/cloud_voice_settings.dart';
+import 'services/neural_voice_store.dart';
 import 'services/settings_controller.dart';
 import 'services/tts_catalog_service.dart';
 import 'services/tts_service.dart';
@@ -45,9 +46,12 @@ Future<void> main() async {
   );
 
   final audioHandler = await initAudioService();
+  final neuralVoiceStore = NeuralVoiceStore();
+  await neuralVoiceStore.refreshStatus();
   final ttsService = TtsService(
     audioHandler: audioHandler,
     cloudTts: cloudTtsService,
+    voiceStore: neuralVoiceStore,
   );
   await ttsService.init();
 
@@ -61,6 +65,7 @@ Future<void> main() async {
     catalogService: catalogService,
     cloudVoiceSettings: cloudVoiceSettings,
     cloudTtsService: cloudTtsService,
+    neuralVoiceStore: neuralVoiceStore,
   ));
 }
 
@@ -73,6 +78,7 @@ class ReadsnViewApp extends StatelessWidget {
     required this.catalogService,
     required this.cloudVoiceSettings,
     required this.cloudTtsService,
+    required this.neuralVoiceStore,
   });
 
   final BookRepository repository;
@@ -81,6 +87,7 @@ class ReadsnViewApp extends StatelessWidget {
   final TtsCatalogService catalogService;
   final CloudVoiceSettings cloudVoiceSettings;
   final CloudTtsService cloudTtsService;
+  final NeuralVoiceStore neuralVoiceStore;
 
   @override
   Widget build(BuildContext context) {
@@ -92,6 +99,7 @@ class ReadsnViewApp extends StatelessWidget {
         ChangeNotifierProvider.value(value: catalogService),
         ChangeNotifierProvider.value(value: cloudVoiceSettings),
         Provider.value(value: cloudTtsService),
+        ChangeNotifierProvider.value(value: neuralVoiceStore),
       ],
       child: Consumer<SettingsController>(
         builder: (context, settings, _) {

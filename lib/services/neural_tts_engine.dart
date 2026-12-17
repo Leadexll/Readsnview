@@ -3,11 +3,12 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:piper_phonemize/piper_phonemize.dart' as piper;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
+
+import 'neural_voice_manifest.dart';
 
 /// One synthesized sentence, written to a temporary WAV file.
 class NeuralClip {
@@ -17,18 +18,14 @@ class NeuralClip {
   final Duration duration;
 }
 
-/// Bundled offline neural voices.
+/// Offline neural voices (Piper) downloaded on first use.
 ///
-/// Kokoro (English, int8) and Piper (Tamil) run through sherpa-onnx. Model
-/// inference blocks, so it happens in a dedicated isolate; only the resulting
-/// WAV path is sent back to the UI. Playback uses just_audio so the existing
-/// media session and background playback keep working.
+/// Models are streamed to disk by [NeuralVoiceStore]; this engine points the
+/// sherpa-onnx worker at the downloaded files. Inference runs in a dedicated
+/// isolate; only the resulting WAV path is sent back to the UI. Playback uses
+/// just_audio so the media session/background playback keep working.
 class NeuralTtsEngine {
   NeuralTtsEngine();
-
-  static const _modelVersion = 'tts-v1';
-  static const _kokoroModel = 'model.int8.onnx';
-  static const _taModel = 'ta_IN-rasa_female-medium.onnx';
 
   final AudioPlayer _player = AudioPlayer();
 
@@ -47,7 +44,6 @@ class NeuralTtsEngine {
   String? get lastError => _lastError;
   bool get isReady => _toWorker != null && _readyCompleter == null;
 
-  /// Copies the bundled weights on first run and starts the worker isolate.
   Future<void> ensureReady() {
     if (_disposed) {
       return Future.error(StateError('NeuralTtsEngine was disposed'));
@@ -62,7 +58,24 @@ class NeuralTtsEngine {
   Future<void> _prepare() async {
     final support = await getApplicationSupportDirectory();
     final root = '${support.path}/tts_models';
-    await _copyBundledModels(root);
+
+    // Only include voices that have actually been downloaded.
+    final voices = <String, Object>{};
+    for (final spec in neuralVoiceManifest) {
+      final model = File('$root/${spec.dirName}/${spec.modelFileName}');
+      if (!model.existsSync()) continue;
+      voices[spec.id] = <String, String>{
+        'model': '$root/${spec.dirName}/${spec.modelFileName}',
+        'tokens': '$root/${spec.dirName}/${spec.tokensFileName}',
+        'voice': spec.piperVoice,
+      };
+    }
+    if (voices.isEmpty) {
+      throw StateError(
+        'No offline voice downloaded yet. Download one in the voice menu.',
+      );
+    }
+
     _espeakDir = await piper.extractEspeakNgData();
     _outDir = (await getTemporaryDirectory()).path;
 
@@ -77,12 +90,8 @@ class NeuralTtsEngine {
       _neuralWorkerMain,
       <Object?>[
         receive.sendPort,
-        <String, String>{
-          'kokoroModel': '$root/kokoro/$_kokoroModel',
-          'kokoroVoices': '$root/kokoro/voices.bin',
-          'kokoroTokens': '$root/kokoro/tokens.txt',
-          'taModel': '$root/ta/$_taModel',
-          'taTokens': '$root/ta/tokens.txt',
+        <String, Object>{
+          'voices': voices,
           'espeakDir': _espeakDir!,
         },
       ],
@@ -99,36 +108,6 @@ class NeuralTtsEngine {
       rethrow;
     }
     _readyCompleter = null;
-  }
-
-  Future<void> _copyBundledModels(String root) async {
-    final marker = File('$root/.$_modelVersion');
-    final kokoroModel = File('$root/kokoro/$_kokoroModel');
-    final taModel = File('$root/ta/$_taModel');
-    if (await marker.exists() &&
-        await kokoroModel.exists() &&
-        await taModel.exists()) {
-      return;
-    }
-
-    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
-    final keys = manifest
-        .listAssets()
-        .where((key) => key.startsWith('assets/tts/'))
-        .toList(growable: false);
-    for (final key in keys) {
-      final relative = key.substring('assets/tts/'.length);
-      final target = File('$root/$relative');
-      if (await target.exists() && await target.length() > 0) continue;
-      await target.parent.create(recursive: true);
-      final data = await rootBundle.load(key);
-      final bytes =
-          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-      final temp = File('${target.path}.part');
-      await temp.writeAsBytes(bytes, flush: true);
-      await temp.rename(target.path);
-    }
-    await marker.writeAsString(_modelVersion, flush: true);
   }
 
   void _onWorkerMessage(Object? message) {
@@ -175,7 +154,8 @@ class NeuralTtsEngine {
       completer.complete(
         NeuralClip(
           path: '${message['path']}',
-          duration: Duration(milliseconds: (message['durationMs'] as num).toInt()),
+          duration:
+              Duration(milliseconds: (message['durationMs'] as num).toInt()),
         ),
       );
     } else {
@@ -183,11 +163,10 @@ class NeuralTtsEngine {
     }
   }
 
-  /// Synthesize [text] into a temporary WAV file. [language] is 'en' or 'ta'.
+  /// Synthesize [text] with the downloaded voice [voiceId].
   Future<NeuralClip> synthesize({
+    required String voiceId,
     required String text,
-    required String language,
-    int sid = 0,
     double speed = 1.0,
   }) async {
     await ensureReady();
@@ -202,17 +181,15 @@ class NeuralTtsEngine {
     toWorker.send(<String, Object>{
       'cmd': 'synth',
       'id': id,
+      'voiceId': voiceId,
       'text': text,
-      'lang': language,
-      'sid': sid,
       'speed': speed,
       'out': out,
     });
     try {
-      // First synthesis per language pays the model-load cost (cold), so give
-      // it a generous budget; afterwards synthesis is fast.
-      return await completer.future
-          .timeout(const Duration(seconds: 90));
+      // First synthesis per voice pays the model-load cost (cold), so give it a
+      // generous budget; afterwards synthesis is fast.
+      return await completer.future.timeout(const Duration(seconds: 90));
     } on TimeoutException {
       _pending.remove(id);
       _lastError ??= 'Offline voice timed out (no audio produced)';
@@ -260,44 +237,36 @@ class NeuralTtsEngine {
   }
 }
 
-/// Background worker: owns the sherpa-onnx engines and piper-phonemize.
+/// Background worker: owns the sherpa-onnx (Piper) VITS engines.
 @pragma('vm:entry-point')
 void _neuralWorkerMain(List<Object?> args) {
   final mainSend = args[0] as SendPort;
-  final config = (args[1] as Map).cast<String, String>();
+  final config = (args[1] as Map).cast<String, Object>();
+  final voices = (config['voices'] as Map).cast<String, Object>();
   final receive = ReceivePort();
   mainSend.send(receive.sendPort);
 
-  sherpa.OfflineTts? enTts;
-  sherpa.OfflineTts? taTts;
+  final engines = <String, sherpa.OfflineTts>{};
 
-  sherpa.OfflineTts ttsFor(String language) {
-    if (language == 'ta') {
-      return taTts ??= sherpa.OfflineTts(
-        sherpa.OfflineTtsConfig(
-          model: sherpa.OfflineTtsModelConfig(
-            vits: sherpa.OfflineTtsVitsModelConfig(
-              model: config['taModel']!,
-              tokens: config['taTokens']!,
+  sherpa.OfflineTts ttsFor(String voiceId) {
+    return engines.putIfAbsent(
+      voiceId,
+      () {
+        final fileMap =
+            (voices[voiceId] as Map).cast<String, String>();
+        return sherpa.OfflineTts(
+          sherpa.OfflineTtsConfig(
+            model: sherpa.OfflineTtsModelConfig(
+              vits: sherpa.OfflineTtsVitsModelConfig(
+                model: fileMap['model']!,
+                tokens: fileMap['tokens']!,
+              ),
+              numThreads: 2,
             ),
-            numThreads: 2,
+            maxNumSentences: 1,
           ),
-          maxNumSentences: 1,
-        ),
-      );
-    }
-    return enTts ??= sherpa.OfflineTts(
-      sherpa.OfflineTtsConfig(
-        model: sherpa.OfflineTtsModelConfig(
-          kokoro: sherpa.OfflineTtsKokoroModelConfig(
-            model: config['kokoroModel']!,
-            voices: config['kokoroVoices']!,
-            tokens: config['kokoroTokens']!,
-          ),
-          numThreads: 2,
-        ),
-        maxNumSentences: 1,
-      ),
+        );
+      },
     );
   }
 
@@ -305,13 +274,10 @@ void _neuralWorkerMain(List<Object?> args) {
     sherpa.initBindings();
     piper.initBindings();
     final sampleRate =
-        piper.PiperPhonemize.initialize(config['espeakDir']!);
+        piper.PiperPhonemize.initialize('${config['espeakDir']}');
     if (sampleRate < 0) {
       throw StateError('espeak-ng initialization failed');
     }
-    // Engines are loaded lazily per language on first synthesis (see
-    // [ttsFor]); loading both up front doubles peak model memory and can
-    // OOM the process on phones.
     mainSend.send(<String, Object>{'cmd': 'ready'});
   } catch (error) {
     mainSend.send(<String, Object>{'cmd': 'fatal', 'error': '$error'});
@@ -321,8 +287,10 @@ void _neuralWorkerMain(List<Object?> args) {
   receive.listen((Object? message) {
     if (message is! Map) return;
     if (message['cmd'] == 'dispose') {
-      enTts?.free();
-      taTts?.free();
+      for (final tts in engines.values) {
+        tts.free();
+      }
+      engines.clear();
       receive.close();
       return;
     }
@@ -331,24 +299,27 @@ void _neuralWorkerMain(List<Object?> args) {
     final id = message['id'];
     final out = '${message['out']}';
     try {
-      final language = '${message['lang']}';
+      final voiceId = '${message['voiceId']}';
       final text = '${message['text']}';
-      final sid = (message['sid'] as num?)?.toInt() ?? 0;
       final speed = (message['speed'] as num?)?.toDouble() ?? 1.0;
+
+      final fileMap = (voices[voiceId] as Map? ?? const <String, String>{})
+          .cast<String, String>();
+      final piperVoice = fileMap['voice'] ?? 'en-us';
 
       final sentences = piper.PiperPhonemize.phonemize(
         text,
-        voice: language == 'ta' ? 'ta' : 'en-us',
+        voice: piperVoice,
       ).where((sentence) => sentence.isNotEmpty).toList();
       if (sentences.isEmpty) {
         throw StateError('No phonemes produced for "$text"');
       }
 
-      final tts = ttsFor(language);
+      final tts = ttsFor(voiceId);
       final audio = tts.generateWithConfig(
         text: '',
         config: sherpa.OfflineTtsGenerationConfig(
-          sid: sid,
+          sid: 0,
           speed: speed,
           phonemeCodepoints: sentences,
         ),

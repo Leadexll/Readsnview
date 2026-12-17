@@ -43,6 +43,8 @@ dependencies:
   flutter_secure_storage: 9.2.4
   # HTTP client for cloud TTS APIs (caret: pdfrx_engine requires ^1.6.0)
   http: ^1.6.0
+  # SHA-256 verification for downloaded offline voices
+  crypto: ^3.0.3
 
 dev_dependencies:
   flutter_test:
@@ -53,8 +55,6 @@ flutter:
   uses-material-design: true
   generate: true
   assets:
-    # Bundled offline voices. Fetched by tool/fetch_tts_models.sh (and in CI)
-    # before building; the files themselves are gitignored.
-    - assets/tts/kokoro/
-    - assets/tts/ta/
+    # Legal/attribution notices only. Offline voice models are streamed to the
+    # device on first use (see services/neural_voice_store.dart), not bundled.
     - assets/notices/

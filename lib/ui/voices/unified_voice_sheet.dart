@@ -9,19 +9,16 @@ import '../../core/theme/app_theme.dart';
 import '../../services/cloud_tts_provider.dart';
 import '../../services/cloud_voice_settings.dart';
 import '../../services/language_names.dart';
+import '../../services/neural_voice_manifest.dart';
+import '../../services/neural_voice_store.dart';
 import '../../services/settings_controller.dart';
 import '../../services/tts_service.dart';
 import 'cloud_voice_settings_sheet.dart';
 import 'voice_picker_sheet.dart';
 
-/// Bundled offline neural voices (English + Tamil) — downloaded on first use.
-///
-/// English: two male voices (US Michael, UK George) from one Kokoro model.
-/// Tamil: one female voice (Rasa).
-const _neuralVoices = <String, List<(int sid, String key)>>{
-  'en': [(6, 'neuralVoiceEnglishUs'), (9, 'neuralVoiceEnglishUk')],
-  'ta': [(0, 'neuralVoiceTamil')],
-};
+/// Offline voices are downloaded on first use. English male voices come from
+/// separate Piper models; Tamil has one. Config lives in
+/// lib/services/neural_voice_manifest.dart.
 
 /// Unified voice picker:
 ///   1. Google Cloud voices (any language, searchable) — requires API key.
@@ -40,6 +37,7 @@ Future<void> showUnifiedVoiceSheet(
       final settings = ctx.read<SettingsController>();
       final cloudSettings = ctx.read<CloudVoiceSettings>();
       final tts = ctx.read<TtsService>();
+      final voiceStore = ctx.watch<NeuralVoiceStore>();
       final l10n = ctx.l10n;
       final maxHeight = MediaQuery.sizeOf(ctx).height * 0.85;
 
@@ -114,27 +112,37 @@ Future<void> showUnifiedVoiceSheet(
                 ),
                 const SizedBox(height: Spacing.sm),
                 if (code == 'en' || code == 'ta') ...[
-                  for (final (sid, key) in _neuralVoices[code]!)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.offline_pin_outlined),
-                      title: Text(_getVoiceLabel(ctx, key)),
-                      selected: settings.neuralVoiceSidFor(code) == sid &&
-                          !settings.isUsingCloudVoice(code),
-                      trailing:
-                          settings.neuralVoiceSidFor(code) == sid &&
-                                  !settings.isUsingCloudVoice(code)
-                              ? Icon(Icons.check,
-                                  color: Theme.of(ctx).colorScheme.primary)
-                              : null,
-                      onTap: () async {
-                        Navigator.of(ctx).pop();
+                  for (final spec in voiceStore.voicesForLanguage(code))
+                    _OfflineVoiceTile(
+                      spec: spec,
+                      status: voiceStore.statusOf(spec.id),
+                      label: _labelForKey(context, spec.labelKey),
+                      selected: !settings.isUsingCloudVoice(code) &&
+                          settings.neuralVoiceSidFor(code) ==
+                              TtsService.neuralSidForVoiceId(spec.id),
+                      onSelect: () async {
+                        Navigator.of(context).pop();
+                        final sid = TtsService.neuralSidForVoiceId(spec.id);
                         await settings.setNeuralVoiceSid(code, sid);
                         await settings.clearCloudVoiceFor(code);
                         tts.configureNeural(languageCode: code, sid: sid);
                         tts.disableCloudVoice();
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(content: Text(l10n.voiceUpdated)),
+                        );
+                      },
+                      onDownload: () async {
+                        await voiceStore.download(spec.id);
+                        if (!context.mounted) return;
+                        final sid = TtsService.neuralSidForVoiceId(spec.id);
+                        await settings.setNeuralVoiceSid(code, sid);
+                        await settings.clearCloudVoiceFor(code);
+                        tts.configureNeural(languageCode: code, sid: sid);
+                        tts.disableCloudVoice();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('${_labelForKey(context, spec.labelKey)} ready. Tap Play.'),
+                          ),
                         );
                       },
                     ),
@@ -173,7 +181,7 @@ Future<void> showUnifiedVoiceSheet(
   );
 }
 
-String _getVoiceLabel(BuildContext context, String key) {
+String _labelForKey(BuildContext context, String key) {
   final l10n = context.l10n;
   switch (key) {
     case 'neuralVoiceEnglishUs':
@@ -538,6 +546,99 @@ class _CloudVoiceTile extends StatelessWidget {
         return 'Neutral';
       default:
         return '';
+    }
+  }
+}
+
+class _OfflineVoiceTile extends StatelessWidget {
+  const _OfflineVoiceTile({
+    required this.spec,
+    required this.status,
+    required this.label,
+    required this.selected,
+    required this.onSelect,
+    required this.onDownload,
+  });
+
+  final NeuralVoiceSpec spec;
+  final DownloadedVoiceStatus status;
+  final String label;
+  final bool selected;
+  final VoidCallback onSelect;
+  final VoidCallback onDownload;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final size = neuralVoiceSizeLabel(spec.onnx.size);
+
+    switch (status.status) {
+      case NeuralVoiceStatus.downloading:
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: Spacing.xs),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.downloading, size: 20),
+                  const SizedBox(width: Spacing.sm),
+                  Expanded(
+                    child: Text(
+                      '$label • ${(status.progress * 100).round()}%',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: Spacing.xs),
+              LinearProgressIndicator(value: status.progress),
+            ],
+          ),
+        );
+
+      case NeuralVoiceStatus.error:
+        return ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.error_outline, size: 20),
+          title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(
+            status.error ?? 'Download failed',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: TextButton(
+            onPressed: onDownload,
+            child: const Text('Retry'),
+          ),
+        );
+
+      case NeuralVoiceStatus.downloaded:
+        return ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.offline_pin_outlined),
+          title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text('$size • available offline'),
+          selected: selected,
+          trailing: selected
+              ? Icon(Icons.check, color: scheme.primary)
+              : null,
+          onTap: onSelect,
+        );
+
+      case NeuralVoiceStatus.notDownloaded:
+        return ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.offline_pin_outlined),
+          title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text('$size • download once for offline reading'),
+          trailing: FilledButton.tonal(
+            onPressed: onDownload,
+            child: const Text('Download'),
+          ),
+          onTap: onDownload,
+        );
     }
   }
 }

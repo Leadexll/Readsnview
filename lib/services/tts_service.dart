@@ -27,11 +27,14 @@ class TtsService extends ChangeNotifier {
     required this.audioHandler,
     NeuralTtsEngine? neural,
     CloudTtsService? cloudTts,
+    NeuralVoiceStore? voiceStore,
   })  : _neural = neural ?? NeuralTtsEngine(),
-        _cloudTts = cloudTts;
+        _cloudTts = cloudTts,
+        _voiceStore = voiceStore ?? NeuralVoiceStore();
 
   final ReadsnViewAudioHandler audioHandler;
   final NeuralTtsEngine _neural;
+  final NeuralVoiceStore _voiceStore;
   final FlutterTts _tts = FlutterTts();
 
   TtsState _state = TtsState.stopped;
@@ -52,10 +55,28 @@ class TtsService extends ChangeNotifier {
   String _bookTitle = '';
   String _neuralLanguage = '';
   int _neuralSid = 6;
+  String _neuralVoiceId = 'en-us-ryan';
   bool preparing = false;
   bool get isNeuralConfigured =>
       _neuralLanguage == 'en' || _neuralLanguage == 'ta';
   String? get neuralError => _neural.lastError;
+
+  /// Per-language offline voice: en uses sid 9 for the UK male model.
+  static String neuralVoiceIdFor(String languageCode, int sid) {
+    return switch (languageSubtag(languageCode)) {
+      'ta' => 'ta-in-rasa',
+      'en' => sid == 9 ? 'en-gb-northern-male' : 'en-us-ryan',
+      _ => '',
+    };
+  }
+
+  static int neuralSidForVoiceId(String voiceId) {
+    if (voiceId == 'ta-in-rasa') return 0;
+    if (voiceId == 'en-gb-northern-male') return 9;
+    return 6;
+  }
+
+  String get neuralVoiceId => _neuralVoiceId;
 
   /// Human-readable reason the last chosen offline/cloud engine failed (then
   /// fell back to the system voice). Consumed by the reader to show a message.
@@ -161,27 +182,36 @@ class TtsService extends ChangeNotifier {
     await _tts.setLanguage(tag);
   }
 
-  /// Enables the bundled neural voice for [languageCode] ('en'/'ta').
+  /// Enables the offline neural voice for [languageCode] ('en'/'ta').
   ///
-  /// [sid] is the speaker id (Kokoro 6 = am_michael US male, 9 = bm_george
-  /// UK male; Tamil 0). Disabled languages fall back to the system engine.
+  /// [sid] selects the English model: 6 = US male (ryan), 9 = UK male
+  /// (northern_english_male). Tamil always uses sid 0 (rasa). Languages without
+  /// an offline voice fall back to the system engine.
   void configureNeural({required String languageCode, required int sid}) {
     final code = languageSubtag(languageCode);
     if (code != 'en' && code != 'ta') {
       _neuralLanguage = '';
+      _neuralVoiceId = '';
       notifyListeners();
       return;
     }
     final normalizedSid = code == 'en' ? sid : 0;
-    if (_neuralLanguage == code && _neuralSid == normalizedSid) return;
+    final voiceId = neuralVoiceIdFor(code, normalizedSid);
+    if (_neuralLanguage == code &&
+        _neuralSid == normalizedSid &&
+        _neuralVoiceId == voiceId) {
+      return;
+    }
     _neuralLanguage = code;
     _neuralSid = normalizedSid;
+    _neuralVoiceId = voiceId;
     notifyListeners();
   }
 
   void disableNeural() {
     if (_neuralLanguage.isEmpty) return;
     _neuralLanguage = '';
+    _neuralVoiceId = '';
     notifyListeners();
   }
 
@@ -259,9 +289,10 @@ class TtsService extends ChangeNotifier {
     return service.listVoices(languageCode: languageCode);
   }
 
-  /// Kicks off asset copy + model warm-up in the background.
+  /// Kicks off model warm-up in the background (if the voice is downloaded).
   Future<void> prewarmNeural() async {
     if (!isNeuralConfigured || preparing) return;
+    if (!await isNeuralDownloaded()) return;
     preparing = true;
     notifyListeners();
     try {
@@ -273,6 +304,10 @@ class TtsService extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  /// Whether the currently selected offline voice is downloaded.
+  Future<bool> isNeuralDownloaded() async =>
+      _neuralVoiceId.isNotEmpty && await _voiceStore.isDownloaded(_neuralVoiceId);
 
   Future<void> play() async {
     if (_words.isEmpty) return;
@@ -396,6 +431,17 @@ class TtsService extends ChangeNotifier {
   }
 
   Future<void> _playNeural(int session) async {
+    // If the selected offline voice isn't downloaded, tell the user and use
+    // the system engine rather than crash/preparing-forever.
+    if (!await isNeuralDownloaded()) {
+      _engineWarning =
+          'The ${_neuralVoiceId} offline voice isn’t downloaded yet. '
+          'Download it in the voice menu, or pick Google Cloud / system.';
+      await _speakSystemLoop(session);
+      return;
+    }
+    final voiceId = _neuralVoiceId;
+
     if (preparing == false && _neural.lastError == null && !_neural.isReady) {
       // Nothing started yet; make sure the engine comes up here.
       preparing = true;
@@ -425,9 +471,8 @@ class TtsService extends ChangeNotifier {
       NeuralClip clip;
       try {
         clip = await _neural.synthesize(
+          voiceId: voiceId,
           text: text,
-          language: _neuralLanguage,
-          sid: _neuralSid,
           speed: _uiSpeed,
         );
       } catch (e) {
