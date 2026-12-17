@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -265,6 +266,7 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
         _selectedLanguage = _resolveInitialLanguage(voices);
       });
     } catch (e) {
+      debugPrint('cloud voices fetch error: $e');
       if (!mounted) return;
       setState(() {
         _error = '$e';
@@ -322,7 +324,10 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: Spacing.sm),
         child: Text(
-          'No voices returned by Google for this API key.',
+          'No voices returned by Google. This usually means the API key is '
+          'restricted (per-app/IP). It works in a browser? Open Google Cloud '
+          'Console › APIs & Services › Credentials and lift/loosen the '
+          'restriction on the key.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       );

@@ -94,6 +94,13 @@ class GoogleCloudTtsProvider implements CloudTtsProvider {
       'https://texttospeech.googleapis.com/v1/text:synthesize?key=$apiKey',
     );
 
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      // Lets an Android-app-restricted key be evaluated (and fail clearly if
+      // the SHA-1 isn't registered).
+      'X-Android-Package': 'com.readsnview.app',
+    };
+
     final body = {
       'input': {'text': text},
       'voice': {
@@ -109,7 +116,7 @@ class GoogleCloudTtsProvider implements CloudTtsProvider {
 
     final response = await http.post(
       url,
-      headers: {'Content-Type': 'application/json'},
+      headers: headers,
       body: jsonEncode(body),
     );
 
@@ -140,7 +147,10 @@ class GoogleCloudTtsProvider implements CloudTtsProvider {
       'https://texttospeech.googleapis.com/v1/voices?key=$apiKey',
     );
 
-    final response = await http.get(url);
+    final response = await http.get(
+      url,
+      headers: <String, String>{'X-Android-Package': 'com.readsnview.app'},
+    );
 
     if (response.statusCode != 200) {
       throw CloudTtsException(

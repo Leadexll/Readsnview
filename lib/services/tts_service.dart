@@ -57,6 +57,11 @@ class TtsService extends ChangeNotifier {
       _neuralLanguage == 'en' || _neuralLanguage == 'ta';
   String? get neuralError => _neural.lastError;
 
+  /// Human-readable reason the last chosen offline/cloud engine failed (then
+  /// fell back to the system voice). Consumed by the reader to show a message.
+  String? _engineWarning;
+  String? get engineWarning => _engineWarning;
+
   // Cloud voice configuration
   String _cloudLanguage = '';
   String _cloudLocale = '';
@@ -246,15 +251,12 @@ class TtsService extends ChangeNotifier {
 
   /// Fetch cloud voices through the provider, filtered to [languageCode] as a
   /// language-code prefix (e.g. 'en' matches en-US, en-GB, ...).
+  ///
+  /// Rethrows so callers can surface the HTTP status/body to the user.
   Future<List<CloudVoice>> listCloudVoices({String? languageCode}) async {
     final service = await _currentCloudTts();
     if (service == null) return const [];
-    try {
-      return await service.listVoices(languageCode: languageCode);
-    } catch (e) {
-      debugPrint('listCloudVoices failed: $e');
-      return const [];
-    }
+    return service.listVoices(languageCode: languageCode);
   }
 
   /// Kicks off asset copy + model warm-up in the background.
@@ -275,6 +277,7 @@ class TtsService extends ChangeNotifier {
   Future<void> play() async {
     if (_words.isEmpty) return;
     _session++;
+    _engineWarning = null;
     final session = _session;
     _fallbackTimer?.cancel();
     await _stopSpeakingInternal();
@@ -399,7 +402,8 @@ class TtsService extends ChangeNotifier {
       notifyListeners();
       try {
         await _neural.ensureReady();
-      } catch (_) {
+      } catch (e) {
+        _engineWarning = 'Offline voice unavailable: $e${_neural.lastError != null ? ' (${_neural.lastError})' : ''}';
         preparing = false;
         notifyListeners();
         // Fall back to the system engine for this session.
@@ -426,7 +430,8 @@ class TtsService extends ChangeNotifier {
           sid: _neuralSid,
           speed: _uiSpeed,
         );
-      } catch (_) {
+      } catch (e) {
+        _engineWarning = 'Offline voice synthesis failed: $e';
         // Something went wrong; try the system engine once.
         _fallbackToSystem();
         await _speakSystemLoop(session);
@@ -437,7 +442,8 @@ class TtsService extends ChangeNotifier {
       _startNeuralTimeline(chunk, clip.duration);
       try {
         await _neural.playClip(clip);
-      } catch (_) {
+      } catch (e) {
+        _engineWarning = 'Offline voice playback failed: $e';
         // Playback error; fall back to the system engine.
         _fallbackToSystem();
         await _speakSystemLoop(session);
@@ -493,6 +499,7 @@ class TtsService extends ChangeNotifier {
           speed: _uiSpeed,
         );
       } catch (e) {
+        _engineWarning = 'Cloud voice failed: $e';
         debugPrint('Cloud TTS error: $e');
         // Fall back to system engine.
         _fallbackToCloudError();
@@ -506,6 +513,7 @@ class TtsService extends ChangeNotifier {
       try {
         await _playCloudAudio(audioBytes, chunk, session);
       } catch (e) {
+        _engineWarning = 'Cloud voice playback failed: $e';
         debugPrint('Cloud audio playback error: $e');
         _fallbackToCloudError();
         await _speakSystemLoop(session);

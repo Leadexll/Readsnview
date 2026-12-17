@@ -883,6 +883,12 @@ class _ReaderScreenState extends State<ReaderScreen>
       };
       tts.onFinished = () => _saveProgress(_reader.currentWordIndex);
       await tts.play();
+      final engineWarning = tts.engineWarning;
+      if (engineWarning != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(engineWarning)),
+        );
+      }
     }
   }
 
