@@ -24,124 +24,134 @@ class WelcomeScreen extends StatelessWidget {
       appBar: isFirstRun
           ? null
           : AppBar(title: Text(l10n.helpWelcomeTile)),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(Spacing.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (isFirstRun) ...[
-                const SizedBox(height: Spacing.lg),
-                Icon(
-                  Icons.menu_book_rounded,
-                  size: 64,
-                  color: scheme.primary,
-                ),
-                const SizedBox(height: Spacing.md),
-              ],
-              Text(
-                l10n.welcomeTitle,
-                style: theme.textTheme.headlineMedium,
-              ),
-              const SizedBox(height: Spacing.sm),
-              Text(
-                l10n.welcomeIntro,
-                style: theme.textTheme.bodyLarge,
-              ),
-              const SizedBox(height: Spacing.lg),
-              _StepRow(number: '1', text: l10n.welcomeStepImport),
-              _StepRow(number: '2', text: l10n.welcomeStepPlay),
-              _StepRow(number: '3', text: l10n.welcomeStepVoices),
-              const SizedBox(height: Spacing.lg),
-              Card(
-                color: scheme.secondaryContainer,
-                child: Padding(
-                  padding: const EdgeInsets.all(Spacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+      body: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(Spacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (isFirstRun) ...[
+                    const SizedBox(height: Spacing.lg),
+                    Icon(
+                      Icons.menu_book_rounded,
+                      size: 64,
+                      color: scheme.primary,
+                    ),
+                    const SizedBox(height: Spacing.md),
+                  ],
+                  Text(
+                    l10n.welcomeTitle,
+                    style: theme.textTheme.headlineMedium,
+                  ),
+                  const SizedBox(height: Spacing.sm),
+                  Text(
+                    l10n.welcomeIntro,
+                    style: theme.textTheme.bodyLarge,
+                  ),
+                  const SizedBox(height: Spacing.lg),
+                  _StepRow(number: '1', text: l10n.welcomeStepImport),
+                  _StepRow(number: '2', text: l10n.welcomeStepPlay),
+                  _StepRow(number: '3', text: l10n.welcomeStepVoices),
+                  const SizedBox(height: Spacing.lg),
+                  Card(
+                    color: scheme.secondaryContainer,
+                    child: Padding(
+                      padding: const EdgeInsets.all(Spacing.md),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            Icons.record_voice_over_outlined,
-                            color: scheme.onSecondaryContainer,
-                          ),
-                          const SizedBox(width: Spacing.sm),
-                          Expanded(
-                            child: Text(
-                              l10n.welcomeVoicesTitle,
-                              style: theme.textTheme.titleMedium?.copyWith(
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.record_voice_over_outlined,
                                 color: scheme.onSecondaryContainer,
                               ),
+                              const SizedBox(width: Spacing.sm),
+                              Expanded(
+                                child: Text(
+                                  l10n.welcomeVoicesTitle,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    color: scheme.onSecondaryContainer,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: Spacing.sm),
+                          Text(
+                            l10n.welcomeVoicesBody,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: scheme.onSecondaryContainer,
                             ),
                           ),
+                          const SizedBox(height: Spacing.md),
+                          Wrap(
+                            spacing: Spacing.sm,
+                            runSpacing: Spacing.sm,
+                            children: [
+                              FilledButton.tonalIcon(
+                                onPressed: () {
+                                  showVoiceInstallSheet(context);
+                                },
+                                icon: const Icon(Icons.download_outlined),
+                                label: Text(l10n.installVoiceData),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: () {
+                                  unawaited(
+                                    launchSystemIntent(
+                                      context,
+                                      SystemIntent.ttsSettings,
+                                    ),
+                                  );
+                                },
+                                icon: const Icon(Icons.settings_voice_outlined),
+                                label: Text(l10n.openTtsSettings),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: () {
+                                  unawaited(
+                                    launchSystemIntent(
+                                      context,
+                                      SystemIntent.systemSettings,
+                                    ),
+                                  );
+                                },
+                                icon: const Icon(Icons.settings_outlined),
+                                label: Text(l10n.openSystemSettings),
+                              ),
+                            ],
+                          ),
                         ],
                       ),
-                      const SizedBox(height: Spacing.sm),
-                      Text(
-                        l10n.welcomeVoicesBody,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSecondaryContainer,
+                    ),
+                  ),
+                  const SizedBox(height: Spacing.md),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.lightbulb_outline, size: 20, color: scheme.primary),
+                      const SizedBox(width: Spacing.sm),
+                      Expanded(
+                        child: Text(
+                          l10n.welcomeTipOffline,
+                          style: theme.textTheme.bodyMedium,
                         ),
-                      ),
-                      const SizedBox(height: Spacing.md),
-                      Wrap(
-                        spacing: Spacing.sm,
-                        runSpacing: Spacing.sm,
-                        children: [
-                          FilledButton.tonalIcon(
-                            onPressed: () {
-                              showVoiceInstallSheet(context);
-                            },
-                            icon: const Icon(Icons.download_outlined),
-                            label: Text(l10n.installVoiceData),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: () {
-                              unawaited(
-                                launchSystemIntent(
-                                  context,
-                                  SystemIntent.ttsSettings,
-                                ),
-                              );
-                            },
-                            icon: const Icon(Icons.settings_voice_outlined),
-                            label: Text(l10n.openTtsSettings),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: () {
-                              unawaited(
-                                launchSystemIntent(
-                                  context,
-                                  SystemIntent.systemSettings,
-                                ),
-                              );
-                            },
-                            icon: const Icon(Icons.settings_outlined),
-                            label: Text(l10n.openSystemSettings),
-                          ),
-                        ],
                       ),
                     ],
                   ),
-                ),
-              ),
-              const SizedBox(height: Spacing.md),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.lightbulb_outline, size: 20, color: scheme.primary),
-                  const SizedBox(width: Spacing.sm),
-                  Expanded(
-                    child: Text(
-                      l10n.welcomeTipOffline,
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                  ),
+                  const SizedBox(height: Spacing.xl),
                 ],
               ),
-              const SizedBox(height: Spacing.xl),
-              SizedBox(
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(Spacing.lg, Spacing.xs, Spacing.lg, Spacing.md),
+              child: SizedBox(
                 width: double.infinity,
                 child: FilledButton(
                   onPressed: () {
@@ -158,9 +168,9 @@ class WelcomeScreen extends StatelessWidget {
                   ),
                 ),
               ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

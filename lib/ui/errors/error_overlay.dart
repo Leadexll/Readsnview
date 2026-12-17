@@ -59,12 +59,13 @@ void initGlobalErrorHandlers() {
     return true;
   };
 
+  // Only log Flutter framework errors to file — never show the overlay for
+  // non-fatal build/layout warnings, which would block all touch input.
   FlutterError.onError = (FlutterErrorDetails details) {
     FlutterError.presentError(details);
-    reportError(
-      details.exception,
-      details.stack ?? StackTrace.current,
-      source: 'flutter',
+    _appendToFile(
+      '${DateTime.now().toIso8601String()} [flutter] ${details.exception}\n'
+      '${details.stack ?? StackTrace.current}\n---\n',
     );
   };
 }
@@ -82,7 +83,7 @@ class ErrorOverlay extends StatelessWidget {
           valueListenable: currentError,
           builder: (context, info, _) {
             if (info == null) return const SizedBox.shrink();
-            return _ErrorScreen(info: info);
+            return _ErrorBanner(info: info);
           },
         ),
       ],
@@ -90,8 +91,8 @@ class ErrorOverlay extends StatelessWidget {
   }
 }
 
-class _ErrorScreen extends StatelessWidget {
-  const _ErrorScreen({required this.info});
+class _ErrorBanner extends StatelessWidget {
+  const _ErrorBanner({required this.info});
   final ErrorDisplayInfo info;
 
   @override
@@ -100,65 +101,65 @@ class _ErrorScreen extends StatelessWidget {
     final text = '${info.timestamp} [${info.source}]\n'
         '${info.error}\n\n'
         '${info.stackTrace}';
-    return Material(
-      type: MaterialType.transparency,
+
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
       child: SafeArea(
-        child: Container(
-          color: scheme.errorContainer.withValues(alpha: 0.97),
-          padding: const EdgeInsets.fromLTRB(Spacing.md, Spacing.lg, Spacing.md, Spacing.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.error_outline, color: scheme.onErrorContainer, size: 28),
-                  const SizedBox(width: Spacing.sm),
-                  Expanded(
-                    child: Text(
-                      'App error — ${info.source}',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: scheme.onErrorContainer,
-                          ),
+        bottom: false,
+        child: Material(
+          elevation: 8,
+          borderRadius: const BorderRadius.vertical(
+              bottom: Radius.circular(Spacing.md)),
+          color: scheme.errorContainer,
+          child: Padding(
+            padding:
+                const EdgeInsets.fromLTRB(Spacing.md, Spacing.md, Spacing.sm, Spacing.md),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.error_outline,
+                        color: scheme.onErrorContainer, size: 20),
+                    const SizedBox(width: Spacing.sm),
+                    Expanded(
+                      child: Text(
+                        '${info.source}: ${info.error}',
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style:
+                            Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: scheme.onErrorContainer,
+                                ),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: Spacing.md),
-              Expanded(
-                child: SingleChildScrollView(
-                  child: SelectableText(
-                    text,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.onErrorContainer,
-                          fontFamily: 'monospace',
-                          height: 1.4,
-                        ),
-                  ),
+                    IconButton(
+                      icon: Icon(Icons.close,
+                          size: 18, color: scheme.onErrorContainer),
+                      onPressed: () => currentError.value = null,
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: Spacing.md),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.tonalIcon(
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
                       onPressed: () {
                         Clipboard.setData(ClipboardData(text: text));
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Error copied to clipboard')),
+                          const SnackBar(
+                              content: Text('Error copied to clipboard')),
                         );
                       },
-                      icon: const Icon(Icons.copy, size: 18),
-                      label: const Text('Copy error'),
+                      child: const Text('Copy'),
                     ),
-                  ),
-                  const SizedBox(width: Spacing.sm),
-                  OutlinedButton(
-                    onPressed: () => currentError.value = null,
-                    child: const Text('Dismiss'),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
