@@ -56,10 +56,11 @@ class CloudTtsService {
     );
   }
 
-  /// Fetch available voices for a language from a provider.
+  /// Fetch available voices, optionally filtered by a language-code prefix
+  /// (e.g. "en" matches en-US, en-GB, ...).
   Future<List<CloudVoice>> listVoices({
-    required String providerId,
-    required String languageCode,
+    String providerId = 'google',
+    String? languageCode,
   }) async {
     final provider = _providers[providerId];
     if (provider == null) {

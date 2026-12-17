@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/l10n.dart';
 import '../../core/theme/app_theme.dart';
 import '../../services/cloud_voice_settings.dart';
+import '../../services/tts_service.dart';
 
 /// Sheet for configuring cloud TTS API keys.
 Future<void> showCloudVoiceSettings(BuildContext context) async {
@@ -44,11 +45,14 @@ class _CloudVoiceSettingsSheetState extends State<_CloudVoiceSettingsSheet> {
 
   Future<void> _saveGoogleKey() async {
     final settings = context.read<CloudVoiceSettings>();
+    final tts = context.read<TtsService>();
     final key = _googleKeyController.text.trim();
 
     setState(() => _isSaving = true);
     try {
-      await settings.setGoogleApiKey(key.isEmpty ? null : key);
+      final stored = key.isEmpty ? null : key;
+      await settings.setGoogleApiKey(stored);
+      tts.updateCloudApiKey(stored);
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(

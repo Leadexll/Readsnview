@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import '../models/word_token.dart';
 import 'audio_handler.dart';
 import 'cloud_tts_service.dart';
+import 'cloud_voice_settings.dart';
 import 'language_names.dart';
 import 'neural_tts_engine.dart';
 
@@ -25,7 +26,9 @@ class TtsService extends ChangeNotifier {
   TtsService({
     required this.audioHandler,
     NeuralTtsEngine? neural,
-  }) : _neural = neural ?? NeuralTtsEngine();
+    CloudTtsService? cloudTts,
+  })  : _neural = neural ?? NeuralTtsEngine(),
+        _cloudTts = cloudTts;
 
   final ReadsnViewAudioHandler audioHandler;
   final NeuralTtsEngine _neural;
@@ -56,6 +59,7 @@ class TtsService extends ChangeNotifier {
 
   // Cloud voice configuration
   String _cloudLanguage = '';
+  String _cloudLocale = '';
   String _cloudVoiceName = '';
   String _cloudProviderId = '';
   CloudTtsService? _cloudTts;
@@ -178,26 +182,33 @@ class TtsService extends ChangeNotifier {
 
   /// Configures a cloud TTS voice for [languageCode].
   ///
-  /// [voiceName] is the provider-specific voice identifier (e.g., 'en-US-Neural2-A').
+  /// [voiceName] is the provider-specific voice identifier (e.g., 'hi-IN-Neural2-A').
   /// [providerId] identifies the cloud provider (e.g., 'google').
+  /// [languageLocale] is the full provider locale (e.g. 'hi-IN'); defaults to
+  /// [languageCode] when omitted.
   void configureCloudVoice({
     required String languageCode,
     required String voiceName,
     required String providerId,
+    String? languageLocale,
     CloudTtsService? cloudTts,
   }) {
     final code = languageSubtag(languageCode);
-    if (code != 'en' && code != 'ta') {
+    if (code.isEmpty) {
       _cloudLanguage = '';
+      _cloudLocale = '';
       notifyListeners();
       return;
     }
+    final locale = (languageLocale ?? languageCode).trim();
     if (_cloudLanguage == code &&
+        _cloudLocale == locale &&
         _cloudVoiceName == voiceName &&
         _cloudProviderId == providerId) {
       return;
     }
     _cloudLanguage = code;
+    _cloudLocale = locale.isNotEmpty ? locale : code;
     _cloudVoiceName = voiceName;
     _cloudProviderId = providerId;
     if (cloudTts != null) {
@@ -209,9 +220,41 @@ class TtsService extends ChangeNotifier {
   void disableCloudVoice() {
     if (_cloudLanguage.isEmpty) return;
     _cloudLanguage = '';
+    _cloudLocale = '';
     _cloudVoiceName = '';
     _cloudProviderId = '';
     notifyListeners();
+  }
+
+  /// Called when the stored Google API key changes (save or clear).
+  void updateCloudApiKey(String? apiKey) {
+    if (apiKey == null || apiKey.isEmpty) {
+      _cloudTts = null;
+    } else {
+      _cloudTts = CloudTtsService(googleApiKey: apiKey);
+    }
+  }
+
+  Future<CloudTtsService?> _currentCloudTts() async {
+    if (_cloudTts != null) return _cloudTts;
+    final settings = CloudVoiceSettings();
+    await settings.init();
+    if (!settings.isGoogleConfigured) return null;
+    _cloudTts = CloudTtsService(googleApiKey: settings.googleApiKey);
+    return _cloudTts;
+  }
+
+  /// Fetch cloud voices through the provider, filtered to [languageCode] as a
+  /// language-code prefix (e.g. 'en' matches en-US, en-GB, ...).
+  Future<List<CloudVoice>> listCloudVoices({String? languageCode}) async {
+    final service = await _currentCloudTts();
+    if (service == null) return const [];
+    try {
+      return await service.listVoices(languageCode: languageCode);
+    } catch (e) {
+      debugPrint('listCloudVoices failed: $e');
+      return const [];
+    }
   }
 
   /// Kicks off asset copy + model warm-up in the background.
@@ -422,14 +465,17 @@ class TtsService extends ChangeNotifier {
   }
 
   Future<void> _playCloud(int session) async {
-    if (_cloudTts == null) {
+    final service = await _currentCloudTts();
+    if (service == null) {
       // Cloud TTS not configured; fall back to system.
       await _speakSystemLoop(session);
       return;
     }
 
-    // Map language code to provider language code
-    final languageCode = _cloudLanguage == 'en' ? 'en-US' : 'ta-IN';
+    // Provider-language code for the request (full Google locale, e.g. hi-IN).
+    final languageCode = _cloudLocale.isNotEmpty
+        ? _cloudLocale
+        : (_cloudLanguage == 'en' ? 'en-US' : 'ta-IN');
 
     while (session == _session && _state == TtsState.playing) {
       if (_currentWordIndex >= _words.length) break;
@@ -439,7 +485,7 @@ class TtsService extends ChangeNotifier {
 
       Uint8List audioBytes;
       try {
-        audioBytes = await _cloudTts!.synthesize(
+        audioBytes = await service.synthesize(
           providerId: _cloudProviderId,
           text: text,
           languageCode: languageCode,

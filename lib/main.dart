@@ -45,7 +45,10 @@ Future<void> main() async {
   );
 
   final audioHandler = await initAudioService();
-  final ttsService = TtsService(audioHandler: audioHandler);
+  final ttsService = TtsService(
+    audioHandler: audioHandler,
+    cloudTts: cloudTtsService,
+  );
   await ttsService.init();
 
   final catalogService = TtsCatalogService(ttsService: ttsService);

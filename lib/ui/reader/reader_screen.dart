@@ -297,20 +297,41 @@ class _ReaderScreenState extends State<ReaderScreen>
     }
 
     final code = detected?.code;
-    if (_isNeuralLanguage(code)) {
-      // Bundled offline voice: no system catalog check needed.
-      tts.configureNeural(
-        languageCode: code!,
-        sid: settings.neuralVoiceSidFor(code),
+
+    // 1) Cloud voice chosen for this language (applies to any language).
+    if (code != null && settings.isUsingCloudVoice(code)) {
+      final voiceName = settings.selectedCloudVoiceFor(code)!;
+      final locale = settings.cloudVoiceLocaleFor(code);
+      tts.configureCloudVoice(
+        languageCode: code,
+        voiceName: voiceName,
+        providerId: 'google',
+        languageLocale: locale,
       );
-      unawaited(tts.prewarmNeural());
-      _appliedVoiceKey = 'neural:$code';
+      _appliedVoiceKey = 'cloud:$code:$voiceName';
       await settings.addRecentLanguage(code);
       if (!mounted) return;
       setState(() => _voiceStateReady = true);
       return;
     }
 
+    // 2) Bundled offline neural voice (English / Tamil only).
+    if (_isNeuralLanguage(code)) {
+      tts.configureNeural(
+        languageCode: code!,
+        sid: settings.neuralVoiceSidFor(code),
+      );
+      unawaited(tts.prewarmNeural());
+      _appliedVoiceKey = 'neural:$code:${settings.neuralVoiceSidFor(code)}';
+      await settings.addRecentLanguage(code);
+      if (!mounted) return;
+      setState(() => _voiceStateReady = true);
+      return;
+    }
+
+    // 3) System voices for anything else.
+    tts.disableCloudVoice();
+    tts.disableNeural();
     final catalogService = context.read<TtsCatalogService>();
     if (refresh) {
       await catalogService.refresh();
@@ -866,14 +887,9 @@ class _ReaderScreenState extends State<ReaderScreen>
   }
 
   Future<void> _pickVoice(BuildContext context) async {
-    final code = _detectedLanguage?.code;
-    if (_isNeuralLanguage(code)) {
-      await showUnifiedVoiceSheet(context, languageCode: code!);
-      return;
-    }
-    await showVoicePicker(
+    await showUnifiedVoiceSheet(
       context,
-      initialLanguageCode: _detectedLanguage?.code,
+      languageCode: _detectedLanguage?.code ?? '',
     );
     if (!mounted) return;
     await _detectAndApplyVoice(refresh: true);

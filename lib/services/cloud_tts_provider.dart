@@ -29,9 +29,10 @@ abstract class CloudTtsProvider {
   /// Check if the provider is configured (has API key).
   Future<bool> isConfigured();
 
-  /// Fetch available voices for a language.
+  /// Fetch available voices, optionally filtered to those whose language code
+  /// starts with [languageCode] (e.g. "en" matches en-US, en-GB, ...).
   Future<List<CloudVoice>> listVoices({
-    required String languageCode,
+    String? languageCode,
   });
 }
 
@@ -129,7 +130,7 @@ class GoogleCloudTtsProvider implements CloudTtsProvider {
 
   @override
   Future<List<CloudVoice>> listVoices({
-    required String languageCode,
+    String? languageCode,
   }) async {
     if (apiKey.isEmpty) {
       throw CloudTtsException('API key not configured');
@@ -139,9 +140,7 @@ class GoogleCloudTtsProvider implements CloudTtsProvider {
       'https://texttospeech.googleapis.com/v1/voices?key=$apiKey',
     );
 
-    final response = await http.get(
-      Uri.parse('${url}&languageCode=$languageCode'),
-    );
+    final response = await http.get(url);
 
     if (response.statusCode != 200) {
       throw CloudTtsException(
@@ -153,9 +152,14 @@ class GoogleCloudTtsProvider implements CloudTtsProvider {
     final voices = data['voices'] as List<dynamic>?;
     if (voices == null) return const [];
 
-    return voices
+    final all = voices
         .map((v) => CloudVoice.fromJson(v as Map<String, dynamic>))
         .toList();
+    if (languageCode == null || languageCode.isEmpty) return all;
+    final prefix = languageCode.toLowerCase();
+    return all
+        .where((v) => v.languageCode.toLowerCase().startsWith(prefix))
+        .toList(growable: false);
   }
 }
 
@@ -167,6 +171,3 @@ class CloudTtsException implements Exception {
   @override
   String toString() => message;
 }
-
-/// Re-export CloudVoice for convenience.
-export 'cloud_tts_provider.dart' show CloudVoice;

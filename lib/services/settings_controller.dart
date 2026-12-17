@@ -256,7 +256,33 @@ class SettingsController extends ChangeNotifier {
   String? selectedCloudVoiceFor(String languageCode) {
     final code = languageSubtag(languageCode);
     if (code.isEmpty) return null;
-    return _cloudVoices[code];
+    return _cloudVoiceEntry(code)?.voice;
+  }
+
+  /// Full Google locale (e.g. "hi-IN") for the selected cloud voice.
+  String? cloudVoiceLocaleFor(String languageCode) {
+    final code = languageSubtag(languageCode);
+    if (code.isEmpty) return null;
+    return _cloudVoiceEntry(code)?.locale;
+  }
+
+  _CloudVoiceEntry? _cloudVoiceEntry(String code) {
+    final raw = _cloudVoices[code];
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        final voice = decoded['voice']?.toString();
+        if (voice == null || voice.isEmpty) return null;
+        return _CloudVoiceEntry(
+          voice: voice,
+          locale: decoded['locale']?.toString() ?? '',
+        );
+      }
+    } catch (_) {
+      // Backward compatible: legacy plain-string value is just the voice name.
+    }
+    return _CloudVoiceEntry(voice: raw, locale: '');
   }
 
   /// Whether the user has selected a cloud voice for [languageCode].
@@ -264,11 +290,17 @@ class SettingsController extends ChangeNotifier {
     return selectedCloudVoiceFor(languageCode) != null;
   }
 
-  Future<void> setCloudVoiceFor(String languageCode, String voiceName) async {
+  Future<void> setCloudVoiceFor(
+    String languageCode,
+    String voiceName, {
+    String? locale,
+  }) async {
     final code = languageSubtag(languageCode);
     if (code.isEmpty) return;
-    if (_cloudVoices[code] == voiceName) return;
-    _cloudVoices[code] = voiceName;
+    final entry = _CloudVoiceEntry(voice: voiceName, locale: locale ?? '');
+    final encoded = jsonEncode(entry.toJson());
+    if (_cloudVoices[code] == encoded) return;
+    _cloudVoices[code] = encoded;
     final prefs = _prefs;
     if (prefs != null) {
       await prefs.setString(_cloudVoicesKey, jsonEncode(_cloudVoices));
@@ -329,4 +361,15 @@ class SettingsController extends ChangeNotifier {
     }
     notifyListeners();
   }
+}
+
+/// A stored cloud voice selection: the Google voice name plus the full locale
+/// (e.g. "hi-IN") needed for synthesis.
+class _CloudVoiceEntry {
+  const _CloudVoiceEntry({required this.voice, required this.locale});
+
+  final String voice;
+  final String locale;
+
+  Map<String, dynamic> toJson() => {'voice': voice, 'locale': locale};
 }
