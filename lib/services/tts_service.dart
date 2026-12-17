@@ -142,33 +142,6 @@ class TtsService extends ChangeNotifier {
     }
   }
 
-  Future<List<dynamic>> getLanguages() async {
-    try {
-      final languages = await _tts.getLanguages;
-      return (languages as List?) ?? const [];
-    } catch (_) {
-      return const [];
-    }
-  }
-
-  /// Fetch available cloud TTS voices for a language.
-  Future<List<CloudVoice>> listCloudVoices({
-    required String languageCode,
-    String providerId = 'google',
-  }) async {
-    final cloudSettings = CloudVoiceSettings();
-    await cloudSettings.init();
-    
-    if (!cloudSettings.isGoogleConfigured) return const [];
-    
-    final cloudTts = CloudTtsService(googleApiKey: cloudVoiceSettings.googleApiKey);
-    return cloudTts.listVoices(
-      providerId: 'google',
-      languageCode: languageCode,
-    );
-  }
-}
-
   Future<void> setVoice(Map<String, String> voice) async {
     await _tts.setVoice(voice);
   }

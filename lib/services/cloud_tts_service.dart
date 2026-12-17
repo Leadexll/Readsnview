@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'cloud_tts_provider.dart';
 
+export 'cloud_tts_provider.dart' show CloudVoice;
+
 /// Manages cloud TTS providers and synthesis.
 class CloudTtsService {
   CloudTtsService({String? googleApiKey}) {
