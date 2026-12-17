@@ -92,7 +92,7 @@ class NeuralTtsEngine {
     );
 
     try {
-      await ready.future.timeout(const Duration(minutes: 3));
+      await ready.future.timeout(const Duration(seconds: 90));
     } catch (error) {
       _lastError = '$error';
       _readyCompleter = null;
@@ -208,7 +208,14 @@ class NeuralTtsEngine {
       'speed': speed,
       'out': out,
     });
-    return completer.future;
+    try {
+      return await completer.future
+          .timeout(const Duration(seconds: 30));
+    } on TimeoutException {
+      _pending.remove(id);
+      _lastError ??= 'Offline voice timed out (no audio produced)';
+      throw StateError(_lastError!);
+    }
   }
 
   /// Loads and plays [clip]. The returned future completes when playback
@@ -300,6 +307,10 @@ void _neuralWorkerMain(List<Object?> args) {
     if (sampleRate < 0) {
       throw StateError('espeak-ng initialization failed');
     }
+    // Hot-load both engines now, so a slow first model load happens under the
+    // "preparing…" state rather than timing out the first synthesis request.
+    enTts = ttsFor('en');
+    taTts = ttsFor('ta');
     mainSend.send(<String, Object>{'cmd': 'ready'});
   } catch (error) {
     mainSend.send(<String, Object>{'cmd': 'fatal', 'error': '$error'});

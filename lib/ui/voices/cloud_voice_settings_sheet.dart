@@ -24,9 +24,19 @@ class _CloudVoiceSettingsSheet extends StatefulWidget {
 }
 
 class _CloudVoiceSettingsSheetState extends State<_CloudVoiceSettingsSheet> {
+  static final RegExp _keyPattern = RegExp(r'^AIza[0-9A-Za-z\-_]{20,}$');
+
   late final TextEditingController _googleKeyController;
   bool _obscureKey = true;
   bool _isSaving = false;
+  bool _isTesting = false;
+  String? _testResult;
+  bool _testOk = false;
+
+  /// A Google API key never contains whitespace; a paste often adds a hidden
+  /// newline/space, which Google rejects with 400 API_KEY_INVALID.
+  static String _sanitizeKey(String raw) =>
+      raw.replaceAll(RegExp(r'\s'), '');
 
   @override
   void initState() {
@@ -46,7 +56,21 @@ class _CloudVoiceSettingsSheetState extends State<_CloudVoiceSettingsSheet> {
   Future<void> _saveGoogleKey() async {
     final settings = context.read<CloudVoiceSettings>();
     final tts = context.read<TtsService>();
-    final key = _googleKeyController.text.trim();
+    final key = _sanitizeKey(_googleKeyController.text);
+
+    if (key.isNotEmpty && !_keyPattern.hasMatch(key)) {
+      setState(() => _testResult = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            "That doesn't look like a valid Google API key — "
+            'it should start with "AIza…" and be ~39 chars. '
+            'Please paste the key again.',
+          ),
+        ),
+      );
+      return;
+    }
 
     setState(() => _isSaving = true);
     try {
@@ -75,6 +99,41 @@ class _CloudVoiceSettingsSheetState extends State<_CloudVoiceSettingsSheet> {
       if (mounted) {
         setState(() => _isSaving = false);
       }
+    }
+  }
+
+  Future<void> _testKey() async {
+    final key = _sanitizeKey(_googleKeyController.text);
+    if (key.isEmpty || !_keyPattern.hasMatch(key)) {
+      setState(() {
+        _testOk = false;
+        _testResult =
+            'Enter a valid key first — it should start with "AIza…".';
+      });
+      return;
+    }
+    final tts = context.read<TtsService>();
+    setState(() {
+      _isTesting = true;
+      _testResult = null;
+    });
+    try {
+      tts.updateCloudApiKey(key);
+      final voices = await tts.listCloudVoices();
+      if (!mounted) return;
+      setState(() {
+        _isTesting = false;
+        _testOk = true;
+        _testResult =
+            'Connected — Google reports ${voices.length} voices. Save to use them.';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isTesting = false;
+        _testOk = false;
+        _testResult = '$e';
+      });
     }
   }
 
@@ -143,6 +202,30 @@ class _CloudVoiceSettingsSheetState extends State<_CloudVoiceSettingsSheet> {
                           )
                         : Text(l10n.save),
                   ),
+                  const SizedBox(height: Spacing.sm),
+                  OutlinedButton.icon(
+                    onPressed: _isTesting ? null : _testKey,
+                    icon: _isTesting
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.check_circle_outline, size: 20),
+                    label: Text(_isTesting ? 'Testing…' : 'Test API key'),
+                  ),
+                  if (_testResult != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: Spacing.sm),
+                      child: Text(
+                        _testResult!,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: _testOk
+                                  ? scheme.primary
+                                  : scheme.error,
+                            ),
+                      ),
+                    ),
                 ],
               ),
             ),
