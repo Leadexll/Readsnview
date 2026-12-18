@@ -147,6 +147,16 @@ Future<void> showUnifiedVoiceSheet(
                       );
                     },
                   ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: Spacing.xs),
+                  child: Text(
+                    'Tamil offline voice is not available yet — '
+                    'use Google Cloud TTS for Tamil.',
+                    style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                ),
 
                 const Divider(),
 

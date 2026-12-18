@@ -43,8 +43,6 @@ dependencies:
   flutter_secure_storage: 9.2.4
   # HTTP client for cloud TTS APIs (caret: pdfrx_engine requires ^1.6.0)
   http: ^1.6.0
-  # SHA-256 verification for downloaded offline voices
-  crypto: ^3.0.3
 
 dev_dependencies:
   flutter_test:

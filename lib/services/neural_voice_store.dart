@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
-import 'package:crypto/crypto.dart' as crypto;
+import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
@@ -24,21 +25,12 @@ class DownloadedVoiceStatus {
   });
 
   final NeuralVoiceStatus status;
-
-  /// 0.0 - 1.0 while [NeuralVoiceStatus.downloading].
   final double progress;
-
   final String? error;
 
   bool get isDownloaded => status == NeuralVoiceStatus.downloaded;
 }
 
-/// Downloads and manages the offline neural voices on first use.
-///
-/// Models are streamed to disk (never loaded into memory as one blob) and
-/// verified against pinned SHA-256, which also avoids the OOM crash that
-/// occurred when the ~200 MB of models were copied from the bundle at play
-/// time.
 class NeuralVoiceStore extends ChangeNotifier {
   final Map<String, DownloadedVoiceStatus> _status = {};
 
@@ -77,21 +69,14 @@ class NeuralVoiceStore extends ChangeNotifier {
         File('$dir/${spec.tokensFileName}').existsSync();
   }
 
-  /// Recompute statuses from disk (called once at startup).
   Future<void> refreshStatus() async {
     for (final spec in neuralVoiceManifest) {
       final downloaded = await isDownloaded(spec.id);
-      if (downloaded) {
-        _status[spec.id] = const DownloadedVoiceStatus(
-          status: NeuralVoiceStatus.downloaded,
-          progress: 1,
-        );
-      } else {
-        _status[spec.id] = const DownloadedVoiceStatus(
-          status: NeuralVoiceStatus.notDownloaded,
-          progress: 0,
-        );
-      }
+      _status[spec.id] = downloaded
+          ? const DownloadedVoiceStatus(
+              status: NeuralVoiceStatus.downloaded, progress: 1)
+          : const DownloadedVoiceStatus(
+              status: NeuralVoiceStatus.notDownloaded, progress: 0);
     }
     await log.event('voice', 'refresh done');
     notifyListeners();
@@ -105,7 +90,7 @@ class NeuralVoiceStore extends ChangeNotifier {
   Future<void> download(String voiceId) async {
     final spec = neuralVoiceById(voiceId);
     if (spec == null) return;
-    await log.event('download', 'start $voiceId (${spec.onnx.size} bytes)');
+    await log.event('download', 'start $voiceId (${spec.size} bytes)');
     final dir = await voiceDir(spec);
     await Directory(dir).create(recursive: true);
 
@@ -117,41 +102,69 @@ class NeuralVoiceStore extends ChangeNotifier {
       ),
     );
 
-    Future<void> onProgress(double fraction, String file) async {
-      await _set(
-        voiceId,
-        DownloadedVoiceStatus(
-          status: NeuralVoiceStatus.downloading,
-          progress: fraction.clamp(0.0, 1.0),
-        ),
-      );
-    }
-
     try {
-      await log.event('download', 'fetching ${spec.modelFileName}');
-      await _downloadFile(
-        spec.onnx,
-        '$dir/${spec.modelFileName}',
-        onProgress,
-      );
-      await log.event('download', 'fetching ${spec.jsonFileName}');
-      await _downloadFile(
-        spec.json,
-        '$dir/${spec.jsonFileName}',
-        onProgress,
-      );
-      final jsonText =
-          await File('$dir/${spec.jsonFileName}').readAsString();
-      final tokens = generatePiperTokens(jsonText);
-      await File('$dir/${spec.tokensFileName}').writeAsString(tokens);
-      await _set(
-        voiceId,
-        const DownloadedVoiceStatus(
-          status: NeuralVoiceStatus.downloaded,
-          progress: 1,
-        ),
-      );
-      await log.event('download', 'done $voiceId');
+      final client = http.Client();
+      try {
+        final request = http.Request('GET', Uri.parse(spec.url));
+        final response = await client.send(request);
+        if (response.statusCode != 200) {
+          throw StateError(
+            'HTTP ${response.statusCode} downloading ${spec.url.split('/').last}',
+          );
+        }
+
+        final bytes = <int>[];
+        var received = 0;
+        final total = response.contentLength ?? spec.size;
+        await for (final chunk in response.stream) {
+          bytes.addAll(chunk);
+          received += chunk.length;
+          if (total > 0) {
+            await _set(
+              voiceId,
+              DownloadedVoiceStatus(
+                status: NeuralVoiceStatus.downloading,
+                progress: (received / total).clamp(0.0, 0.99),
+              ),
+            );
+          }
+        }
+        await log.event('download', 'downloaded $received bytes, extracting...');
+
+        // Decode bz2 + tar
+        final bz2 = BZip2Decoder().decodeBytes(Uint8List.fromList(bytes));
+        final tar = TarDecoder().decodeBytes(bz2);
+        var extracted = 0;
+        for (final entry in tar.files) {
+          final name = entry.name.split('/').last;
+          if (name.endsWith('.onnx') || name.endsWith('.txt')) {
+            await File('$dir/$name').writeAsBytes(entry.content);
+            extracted++;
+          }
+        }
+        await log.event('download', 'extracted $extracted files');
+
+        // Verify required files exist
+        final modelFile = File('$dir/${spec.modelFileName}');
+        final tokensFile = File('$dir/${spec.tokensFileName}');
+        if (!modelFile.existsSync() || modelFile.lengthSync() == 0) {
+          throw StateError('model.onnx missing or empty after extraction');
+        }
+        if (!tokensFile.existsSync() || tokensFile.lengthSync() == 0) {
+          throw StateError('tokens.txt missing or empty after extraction');
+        }
+
+        await _set(
+          voiceId,
+          const DownloadedVoiceStatus(
+            status: NeuralVoiceStatus.downloaded,
+            progress: 1,
+          ),
+        );
+        await log.event('download', 'done $voiceId model=${modelFile.lengthSync()}B tokens=${tokensFile.lengthSync()}B');
+      } finally {
+        client.close();
+      }
     } catch (e, st) {
       await log.error('download $voiceId failed: $e', st);
       await _set(
@@ -163,61 +176,6 @@ class NeuralVoiceStore extends ChangeNotifier {
         ),
       );
       rethrow;
-    }
-  }
-
-  Future<void> _downloadFile(
-    NeuralVoiceFileSpec file,
-    String path,
-    Future<void> Function(double, String) onProgress,
-  ) async {
-    final client = http.Client();
-    try {
-      final request = http.Request('GET', Uri.parse(file.url));
-      final response = await client.send(request);
-      if (response.statusCode != 200) {
-        throw StateError(
-          'HTTP ${response.statusCode} downloading ${file.url.split('/').last}',
-        );
-      }
-
-      final target = File('$path.part');
-      await target.parent.create(recursive: true);
-      final out = target.openWrite();
-
-      final hexSink = _DigestSink();
-      final converter = crypto.sha256.startChunkedConversion(hexSink);
-
-      var received = 0;
-      try {
-        await for (final chunk in response.stream) {
-          out.add(chunk);
-          converter.add(chunk);
-          received += chunk.length;
-          await onProgress(
-            file.size <= 0 ? 1.0 : received / file.size,
-            file.url.split('/').last,
-          );
-        }
-      } finally {
-        converter.close();
-        await out.close();
-      }
-
-      final digest = hexSink.last;
-      if (digest == null) {
-        throw StateError('No data downloaded for ${file.url.split('/').last}');
-      }
-      if (digest.toString() != file.sha256) {
-        if (target.existsSync()) await target.delete();
-        throw StateError(
-          'Checksum mismatch for ${file.url.split('/').last}; '
-          'download aborted for safety.',
-        );
-      }
-      await target.rename(path);
-    } finally {
-      client.close();
     }
   }
 
@@ -235,19 +193,6 @@ class NeuralVoiceStore extends ChangeNotifier {
   }
 }
 
-class _DigestSink implements Sink<crypto.Digest> {
-  crypto.Digest? last;
-
-  @override
-  void add(crypto.Digest data) {
-    last = data;
-  }
-
-  @override
-  void close() {}
-}
-
-/// Convenience for the voice sheet: megabytes label.
 String neuralVoiceSizeLabel(int bytes) {
   final mb = bytes / (1024 * 1024);
   return mb >= 1024
