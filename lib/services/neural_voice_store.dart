@@ -123,8 +123,10 @@ class NeuralVoiceStore extends ChangeNotifier {
           );
         }
 
-        final total =
-            response.contentLength > 0 ? response.contentLength : spec.size;
+        final contentLength = response.contentLength;
+        final total = contentLength != null && contentLength > 0
+            ? contentLength
+            : spec.size;
         final sink = tempFile.openWrite();
         var received = 0;
         await for (final chunk in response.stream) {
