@@ -461,7 +461,7 @@ class TtsService extends ChangeNotifier {
       final text = chunk.map((w) => w.text).join(' ');
       _chunkWordOffsets = _computeWordOffsets(chunk, text);
 
-      NeuralClip clip;
+      NeuralClip? clip;
       if (prefetch != null) {
         clip = prefetch;
         prefetch = null;
@@ -479,6 +479,7 @@ class TtsService extends ChangeNotifier {
         await log.event('tts',
             'neural chunk $ci text=${text.length}c synth=${synthMs}ms dur=${clip.duration.inMilliseconds}ms');
       }
+      if (clip == null) return; // shouldn't happen
 
       // Prefetch next chunk while playing current
       if (ci + 1 < chunks.length) {
@@ -593,6 +594,95 @@ class TtsService extends ChangeNotifier {
     _updateMediaSession(paused: true);
     onFinished?.call();
   }
+
+  List<_WordOffset> _computeWordOffsets(
+      List<WordToken> chunk, String utterance) {
+    final offsets = <_WordOffset>[];
+    var cursor = 0;
+    for (final w in chunk) {
+      final pos = utterance.indexOf(w.text, cursor);
+      final start = pos >= 0 ? pos : cursor;
+      final end = start + w.text.length;
+      offsets.add(_WordOffset(wordIndex: w.index, start: start, end: end));
+      cursor = end;
+    }
+    return offsets;
+  }
+
+  void _onTtsProgress(int start, int end, String word) {
+    if (_state != TtsState.playing) return;
+    _WordOffset? best;
+    var bestDistance = 1 << 30;
+    for (final o in _chunkWordOffsets) {
+      final distance = start < o.start
+          ? o.start - start
+          : (start > o.end ? start - o.end : 0);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = o;
+      }
+    }
+    if (best != null) _setCurrentWord(best.wordIndex);
+  }
+
+  void _setCurrentWord(int index) {
+    if (index == _currentWordIndex) return;
+    _currentWordIndex = index;
+    onWordChanged?.call(index);
+    _updateMediaSession();
+    notifyListeners();
+  }
+
+  void _startFallbackTimer(List<WordToken> chunk) {
+    _fallbackTimer?.cancel();
+    var i = 0;
+    final msPerWord = (350 / _uiSpeed).round().clamp(120, 1200);
+    _fallbackTimer = Timer.periodic(Duration(milliseconds: msPerWord), (timer) {
+      if (_state != TtsState.playing) {
+        timer.cancel();
+        return;
+      }
+      if (_hasWordProgress) return;
+      if (i >= chunk.length) {
+        timer.cancel();
+        return;
+      }
+      _setCurrentWord(chunk[i].index);
+      i++;
+    });
+  }
+
+  void _startNeuralTimeline(List<WordToken> chunk, Duration duration) {
+    _fallbackTimer?.cancel();
+    final weights = chunk
+        .map((w) => math.max(1, w.text.runes.length))
+        .toList(growable: false);
+    final totalWeight = weights.fold<int>(0, (a, b) => a + b);
+    final totalMs = duration.inMilliseconds;
+    final elapsed = Stopwatch()..start();
+    _setCurrentWord(chunk.first.index);
+    _fallbackTimer = Timer.periodic(const Duration(milliseconds: 100), (timer) {
+      if (_state != TtsState.playing) {
+        timer.cancel();
+        return;
+      }
+      final fraction = totalMs <= 0
+          ? 1.0
+          : (elapsed.elapsedMilliseconds / totalMs).clamp(0.0, 1.0);
+      var acc = 0.0;
+      var target = chunk.last;
+      for (var i = 0; i < chunk.length; i++) {
+        acc += weights[i] / totalWeight;
+        if (fraction <= acc) {
+          target = chunk[i];
+          break;
+        }
+      }
+      _setCurrentWord(target.index);
+    });
+  }
+
+  List<_WordOffset> _chunkWordOffsets = const [];
 
   Future<void> _speakSystemLoop(int session) async {
     try {
