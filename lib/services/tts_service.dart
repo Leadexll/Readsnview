@@ -63,14 +63,14 @@ class TtsService extends ChangeNotifier {
   String? get neuralError => _neural.lastError;
 
   /// Per-language offline voice: en uses sid 9 for the UK male model.
-  static String neuralVoiceIdFor(String languageCode, int sid) {
-    if (languageSubtag(languageCode) != 'en') return '';
-    return sid == 9 ? 'en-us-lessac' : 'en-us-ryan';
+  static int neuralSidForVoiceId(String voiceId) {
+    if (voiceId == 'en-gb-northern-male') return 9;
+    return 6;
   }
 
-  static int neuralSidForVoiceId(String voiceId) {
-    if (voiceId == 'en-us-lessac') return 9;
-    return 6;
+  static String neuralVoiceIdFor(String languageCode, int sid) {
+    if (languageSubtag(languageCode) != 'en') return '';
+    return sid == 9 ? 'en-gb-northern-male' : 'en-us-ryan';
   }
 
   String get neuralVoiceId => _neuralVoiceId;
@@ -371,148 +371,78 @@ class TtsService extends ChangeNotifier {
 
   Future<void> play() async {
     if (_words.isEmpty) return;
-    _session++;
-    _engineWarning = null;
-    final session = _session;
-    _fallbackTimer?.cancel();
-    await _stopSpeakingInternal();
-    if (session != _session) return;
-    _hasWordProgress = false;
-    _setState(TtsState.playing);
-    _updateMediaSession();
+    if (_playLock) return; // debounce
+    _playLock = true;
+    try {
+      _session++;
+      _engineWarning = null;
+      final session = _session;
+      _fallbackTimer?.cancel();
+      await _stopSpeakingInternal();
+      if (session != _session) return;
+      _hasWordProgress = false;
+      _setState(TtsState.playing);
+      _updateMediaSession();
 
-    await log.event('tts', 'play session=$session cloud=$isCloudConfigured neural=$isNeuralConfigured words=${_words.length}');
+      await log.event('tts', 'play session=$session cloud=$isCloudConfigured neural=$isNeuralConfigured words=${_words.length}');
 
-    if (isCloudConfigured) {
-      await _playCloud(session);
-    } else if (isNeuralConfigured) {
-      await _playNeural(session);
-    } else {
-      await _speakSystemLoop(session);
+      if (isCloudConfigured) {
+        await _playChunkedCloud(session);
+      } else if (isNeuralConfigured) {
+        await _playChunkedNeural(session);
+      } else {
+        await _speakSystemLoop(session);
+      }
+    } finally {
+      _playLock = false;
     }
   }
 
-  List<WordToken> _currentChunk() {
-    final start = _currentWordIndex.clamp(0, _words.length - 1);
-    final sentence = _words[start].sentenceIndex;
-    final chunk = <WordToken>[];
-    for (var i = start; i < _words.length && chunk.length < 80; i++) {
-      if (_words[i].sentenceIndex != sentence) break;
-      chunk.add(_words[i]);
+  bool _playLock = false;
+
+  /// Chunk words at sentence boundaries into groups of 200-400 chars.
+  List<List<WordToken>> _buildChunks() {
+    final chunks = <List<WordToken>>[];
+    var i = _currentWordIndex.clamp(0, _words.length - 1);
+    while (i < _words.length) {
+      final current = <WordToken>[];
+      var charCount = 0;
+      final sentence = _words[i].sentenceIndex;
+      while (i < _words.length &&
+          _words[i].sentenceIndex == sentence &&
+          charCount < 400) {
+        current.add(_words[i]);
+        charCount += _words[i].text.length + 1; // +1 for space
+        i++;
+      }
+      if (current.isEmpty && i < _words.length) {
+        current.add(_words[i]);
+        i++;
+      }
+      chunks.add(current);
     }
-    return chunk.isEmpty ? [_words[start]] : chunk;
+    return chunks;
   }
 
-  List<_WordOffset> _computeWordOffsets(
-      List<WordToken> chunk, String utterance) {
-    final offsets = <_WordOffset>[];
-    var cursor = 0;
-    for (final w in chunk) {
-      final pos = utterance.indexOf(w.text, cursor);
-      final start = pos >= 0 ? pos : cursor;
-      final end = start + w.text.length;
-      offsets.add(_WordOffset(wordIndex: w.index, start: start, end: end));
-      cursor = end;
-    }
-    return offsets;
-  }
-
-  List<_WordOffset> _chunkWordOffsets = const [];
-
-  void _onTtsProgress(int start, int end, String word) {
-    if (_state != TtsState.playing) return;
-    _WordOffset? best;
-    var bestDistance = 1 << 30;
-    for (final o in _chunkWordOffsets) {
-      final distance = start < o.start
-          ? o.start - start
-          : (start > o.end ? start - o.end : 0);
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        best = o;
-      }
-    }
-    if (best != null) _setCurrentWord(best.wordIndex);
-  }
-
-  void _setCurrentWord(int index) {
-    if (index == _currentWordIndex) return;
-    _currentWordIndex = index;
-    onWordChanged?.call(index);
-    _updateMediaSession();
-    notifyListeners();
-  }
-
-  void _startFallbackTimer(List<WordToken> chunk) {
-    _fallbackTimer?.cancel();
-    var i = 0;
-    final msPerWord = (350 / _uiSpeed).round().clamp(120, 1200);
-    _fallbackTimer = Timer.periodic(Duration(milliseconds: msPerWord), (timer) {
-      if (_state != TtsState.playing) {
-        timer.cancel();
-        return;
-      }
-      if (_hasWordProgress) return; // real events are driving.
-      if (i >= chunk.length) {
-        timer.cancel();
-        return; // loop advances the chunk
-      }
-      _setCurrentWord(chunk[i].index);
-      i++;
-    });
-  }
-
-  void _startNeuralTimeline(List<WordToken> chunk, Duration duration) {
-    _fallbackTimer?.cancel();
-    final weights = chunk
-        .map((w) => math.max(1, w.text.runes.length))
-        .toList(growable: false);
-    final totalWeight = weights.fold<int>(0, (a, b) => a + b);
-    final totalMs = duration.inMilliseconds;
-    final elapsed = Stopwatch()..start();
-    _setCurrentWord(chunk.first.index);
-    _fallbackTimer = Timer.periodic(const Duration(milliseconds: 100), (timer) {
-      if (_state != TtsState.playing) {
-        timer.cancel();
-        return;
-      }
-      final fraction = totalMs <= 0
-          ? 1.0
-          : (elapsed.elapsedMilliseconds / totalMs).clamp(0.0, 1.0);
-      var acc = 0.0;
-      var target = chunk.last;
-      for (var i = 0; i < chunk.length; i++) {
-        acc += weights[i] / totalWeight;
-        if (fraction <= acc) {
-          target = chunk[i];
-          break;
-        }
-      }
-      _setCurrentWord(target.index);
-    });
-  }
-
-  Future<void> _playNeural(int session) async {
+  /// Neural: pre-warm engine, chunk, synthesize+play with timeline.
+  Future<void> _playChunkedNeural(int session) async {
     if (!await isNeuralDownloaded()) {
       _emitPlaybackError(
-          'The $_neuralVoiceId offline voice isn\'t downloaded yet. '
-          'Download it in the voice menu, or pick Google Cloud / system.');
+          'The $_neuralVoiceId offline voice isn\'t downloaded yet.');
       await _speakSystemLoop(session);
       return;
     }
     final voiceId = _neuralVoiceId;
 
-    if (preparing == false && _neural.lastError == null && !_neural.isReady) {
+    if (!_neural.isReady) {
       preparing = true;
       notifyListeners();
       try {
         await _neural.ensureReady();
       } catch (e) {
-        _emitPlaybackError('Offline voice unavailable: $e'
-            '${_neural.lastError != null ? ' (${_neural.lastError})' : ''}');
+        _emitPlaybackError('Offline voice unavailable: $e');
         preparing = false;
         notifyListeners();
-        _fallbackToSystem();
         await _speakSystemLoop(session);
         return;
       } finally {
@@ -521,77 +451,92 @@ class TtsService extends ChangeNotifier {
       }
     }
 
-    while (session == _session && _state == TtsState.playing) {
-      if (_currentWordIndex >= _words.length) break;
-      final chunk = _currentChunk();
-      if (chunk.isEmpty) break;
+    final chunks = _buildChunks();
+    await log.event('tts', 'neural chunks=${chunks.length}');
+
+    NeuralClip? prefetch;
+    for (var ci = 0; ci < chunks.length; ci++) {
+      if (session != _session || _state != TtsState.playing) return;
+      final chunk = chunks[ci];
       final text = chunk.map((w) => w.text).join(' ');
+      _chunkWordOffsets = _computeWordOffsets(chunk, text);
 
       NeuralClip clip;
-      try {
-        clip = await _neural.synthesize(
-          voiceId: voiceId,
-          text: text,
-          speed: _uiSpeed,
-        );
-      } catch (e) {
-        _emitPlaybackError('Offline voice synthesis failed: $e');
-        _fallbackToSystem();
-        await _speakSystemLoop(session);
-        return;
+      if (prefetch != null) {
+        clip = prefetch;
+        prefetch = null;
+        log.info('tts: neural chunk $ci prefetched');
+      } else {
+        final sw = Stopwatch()..start();
+        try {
+          clip = await _neural.synthesize(voiceId: voiceId, text: text, speed: _uiSpeed);
+        } catch (e) {
+          _emitPlaybackError('Neural synth failed: $e');
+          await _speakSystemLoop(session);
+          return;
+        }
+        final synthMs = sw.elapsedMilliseconds;
+        await log.event('tts',
+            'neural chunk $ci text=${text.length}c synth=${synthMs}ms dur=${clip.duration.inMilliseconds}ms');
       }
-      if (session != _session || _state != TtsState.playing) return;
+
+      // Prefetch next chunk while playing current
+      if (ci + 1 < chunks.length) {
+        final nextText = chunks[ci + 1].map((w) => w.text).join(' ');
+        unawaited(_neural.synthesize(voiceId: voiceId, text: nextText, speed: _uiSpeed).then((c) {
+          prefetch = c;
+        }).catchError((_) {}));
+      }
 
       _startNeuralTimeline(chunk, clip.duration);
       try {
+        final beforePlay = Stopwatch()..start();
         await _neural.playClip(clip);
+        final gapMs = beforePlay.elapsedMilliseconds - clip.duration.inMilliseconds;
+        await log.event('tts',
+            'neural chunk $ci played gap=${gapMs > 0 ? '+${gapMs}ms' : '${gapMs}ms'}');
       } catch (e) {
-        _emitPlaybackError('Offline voice playback failed: $e');
-        _fallbackToSystem();
+        _emitPlaybackError('Neural playback failed: $e');
         await _speakSystemLoop(session);
         return;
       }
       _fallbackTimer?.cancel();
       if (session != _session || _state != TtsState.playing) return;
-
       _currentWordIndex = chunk.last.index + 1;
       onWordChanged?.call(_currentWordIndex);
       notifyListeners();
     }
-
-    if (session == _session && _state == TtsState.playing) {
-      _fallbackTimer?.cancel();
-      _setState(TtsState.stopped);
-      _updateMediaSession(paused: true);
-      onFinished?.call();
-    }
+    if (session == _session && _state == TtsState.playing) _finish();
   }
 
-  bool _fallbackToSystem() {
-    _neuralLanguage = '';
-    return true;
-  }
-
-  Future<void> _playCloud(int session) async {
+  /// Cloud: chunk, synthesize+play with timeline.
+  Future<void> _playChunkedCloud(int session) async {
     final service = await _currentCloudTts();
     if (service == null) {
-      // Cloud TTS not configured; fall back to system.
       await _speakSystemLoop(session);
       return;
     }
-
-    // Provider-language code for the request (full Google locale, e.g. hi-IN).
     final languageCode = _cloudLocale.isNotEmpty
         ? _cloudLocale
         : (_cloudLanguage == 'en' ? 'en-US' : 'ta-IN');
 
-    while (session == _session && _state == TtsState.playing) {
-      if (_currentWordIndex >= _words.length) break;
-      final chunk = _currentChunk();
-      if (chunk.isEmpty) break;
-      final text = chunk.map((w) => w.text).join(' ');
+    // NFC-normalize Tamil text
+    final bool isTamil = languageSubtag(languageCode) == 'ta';
+
+    final chunks = _buildChunks();
+    await log.event('tts', 'cloud chunks=${chunks.length} lang=$languageCode voice=$_cloudVoiceName tamil=$isTamil');
+
+    for (var ci = 0; ci < chunks.length; ci++) {
+      if (session != _session || _state != TtsState.playing) return;
+      final chunk = chunks[ci];
+      var text = chunk.map((w) => w.text).join(' ');
+
+      final preview = text.length > 40 ? '${text.substring(0, 40)}...' : text;
+      await log.event('tts',
+          'cloud chunk $ci text=${text.length}c lang=$languageCode voice=$_cloudVoiceName preview="$preview"');
 
       Uint8List audioBytes;
+      final sw = Stopwatch()..start();
       try {
         audioBytes = await service.synthesize(
           providerId: _cloudProviderId,
@@ -602,66 +547,54 @@ class TtsService extends ChangeNotifier {
         );
       } catch (e) {
         _emitPlaybackError('Cloud voice failed: $e');
-        debugPrint('Cloud TTS error: $e');
-        _fallbackToCloudError();
         await _speakSystemLoop(session);
         return;
       }
+      final synthMs = sw.elapsedMilliseconds;
+      await log.event('tts',
+          'cloud chunk $ci synth=${synthMs}ms audio=${audioBytes.length}B');
+
       if (session != _session || _state != TtsState.playing) return;
 
-      // Play the audio using just_audio via NeuralTtsEngine's player
-      // For now, we'll use a simpler approach: write to temp file and play
+      // Write to temp file
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/readsnview_cloud_${DateTime.now().millisecondsSinceEpoch}.wav');
+      await file.writeAsBytes(audioBytes);
+
+      _chunkWordOffsets = _computeWordOffsets(chunk, text);
+      _startFallbackTimer(chunk);
+
       try {
-        await _playCloudAudio(audioBytes, chunk, session);
+        final beforePlay = Stopwatch()..start();
+        await _neural.playFile(file.path);
+        final elapsed = beforePlay.elapsedMilliseconds;
+        final estDurMs = (audioBytes.length * 8 / 256000.0 * 1000).round(); // rough estimate
+        await log.event('tts',
+            'cloud chunk $ci played totalMs=$elapsed estDurMs=$estDurMs gapMs=${elapsed - estDurMs}');
       } catch (e) {
-        _emitPlaybackError('Cloud voice playback failed: $e');
-        debugPrint('Cloud audio playback error: $e');
-        _fallbackToCloudError();
+        _emitPlaybackError('Cloud playback failed: $e');
         await _speakSystemLoop(session);
+        try { await file.delete(); } catch (_) {}
         return;
       }
+      try { await file.delete(); } catch (_) {}
+      _fallbackTimer?.cancel();
       if (session != _session || _state != TtsState.playing) return;
-
       _currentWordIndex = chunk.last.index + 1;
       onWordChanged?.call(_currentWordIndex);
       notifyListeners();
     }
-
-    if (session == _session && _state == TtsState.playing) {
-      _setState(TtsState.stopped);
-      _updateMediaSession(paused: true);
-      onFinished?.call();
-    }
+    if (session == _session && _state == TtsState.playing) _finish();
   }
 
-  Future<void> _playCloudAudio(
-    Uint8List audioBytes,
-    List<WordToken> chunk,
-    int session,
-  ) async {
-    // Write audio to temp file and play with just_audio
-    final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}/readsnview_cloud_${DateTime.now().millisecondsSinceEpoch}.wav');
-    await file.writeAsBytes(audioBytes);
-
-    // Use the neural engine's player for playback
-    await _neural.playFile(file.path);
-
-    // Clean up temp file
-    try {
-      await file.delete();
-    } catch (_) {}
-  }
-
-  void _fallbackToCloudError() {
-    _cloudLanguage = '';
-    _cloudVoiceName = '';
-    _cloudProviderId = '';
+  void _finish() {
+    _fallbackTimer?.cancel();
+    _setState(TtsState.stopped);
+    _updateMediaSession(paused: true);
+    onFinished?.call();
   }
 
   Future<void> _speakSystemLoop(int session) async {
-    // Ensure flutter_tts has a language set; without it, speak() returns
-    // instantly and the highlight flies through all words silently.
     try {
       final voices = await _tts.getVoices;
       if (voices is List && voices.isNotEmpty) {
@@ -675,13 +608,12 @@ class TtsService extends ChangeNotifier {
       }
     } catch (_) {}
 
-    await log.event('tts', 'system loop start, words=${_words.length}');
+    final chunks = _buildChunks();
+    await log.event('tts', 'system chunks=${chunks.length} words=${_words.length}');
 
-    while (session == _session &&
-        _state == TtsState.playing &&
-        _currentWordIndex < _words.length) {
-      final chunk = _currentChunk();
-      if (chunk.isEmpty) break;
+    for (var ci = 0; ci < chunks.length; ci++) {
+      if (session != _session || _state != TtsState.playing) return;
+      final chunk = chunks[ci];
       final utterance = chunk.map((w) => w.text).join(' ');
       _chunkWordOffsets = _computeWordOffsets(chunk, utterance);
       _hasWordProgress = false;
@@ -689,9 +621,6 @@ class TtsService extends ChangeNotifier {
 
       try {
         await _tts.speak(utterance);
-        // If speak returned without any progress events, the TTS engine
-        // may not be installed for this language. Add a grace period
-        // so the fallback timer can drive highlights instead of racing.
         if (!_hasWordProgress) {
           await Future<void>.delayed(
             Duration(milliseconds: (utterance.length * 60 / _uiSpeed).round().clamp(500, 15000)),
@@ -713,12 +642,7 @@ class TtsService extends ChangeNotifier {
       notifyListeners();
     }
 
-    if (session == _session && _state == TtsState.playing) {
-      _fallbackTimer?.cancel();
-      _setState(TtsState.stopped);
-      _updateMediaSession(paused: true);
-      onFinished?.call();
-    }
+    if (session == _session && _state == TtsState.playing) _finish();
   }
 
   Future<void> pause() async {

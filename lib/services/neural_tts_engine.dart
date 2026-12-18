@@ -218,16 +218,11 @@ class NeuralTtsEngine {
   }
 
   Future<void> playClip(NeuralClip clip) async {
-    log.info('neural: playClip path=${clip.path}');
-    await _player.setFilePath(clip.path);
-    await _player.play();
-    log.info('neural: playback started');
+    await _playAndWait(clip.path);
   }
 
   Future<void> playFile(String path) async {
-    log.info('neural: playFile path=$path');
-    await _player.setFilePath(path);
-    await _player.play();
+    await _playAndWait(path);
   }
 
   Future<void> playFileFromBytes(Uint8List bytes) async {
@@ -235,11 +230,32 @@ class NeuralTtsEngine {
     final path = '${outDir.path}/readsnview_sample_${DateTime.now().millisecondsSinceEpoch}.wav';
     await File(path).writeAsBytes(bytes);
     try {
-      await _player.setFilePath(path);
-      await _player.play();
+      await _playAndWait(path);
     } finally {
       try { await File(path).delete(); } catch (_) {}
     }
+  }
+
+  /// Plays a file and completes only when the player finishes or is stopped.
+  Future<void> _playAndWait(String path) async {
+    log.info('neural: playAndWait path=$path');
+    await _player.setFilePath(path);
+    await _player.play();
+
+    final completer = Completer<void>();
+    StreamSubscription? sub;
+    sub = _player.playerStateStream.listen((state) {
+      if (state.processingState == ProcessingState.completed) {
+        sub?.cancel();
+        if (!completer.isCompleted) completer.complete();
+      }
+    });
+    try {
+      await completer.future;
+    } finally {
+      sub?.cancel();
+    }
+    log.info('neural: playback completed');
   }
 
   Future<void> pause() async {

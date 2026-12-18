@@ -35,13 +35,13 @@ const List<NeuralVoiceSpec> neuralVoiceManifest = <NeuralVoiceSpec>[
     size: 22310068,
   ),
   NeuralVoiceSpec(
-    id: 'en-us-lessac',
+    id: 'en-gb-northern-male',
     language: 'en',
     labelKey: 'neuralVoiceEnglishUk',
-    piperVoice: 'en-us',
+    piperVoice: 'en-gb-x-rp',
     url:
-        'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-lessac-medium-int8.tar.bz2',
-    size: 19916412,
+        'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-northern_english_male-medium.tar.bz2',
+    size: 58412407,
   ),
 ];
 
