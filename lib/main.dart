@@ -45,31 +45,27 @@ class _AppShell extends StatefulWidget {
 
 class _AppShellState extends State<_AppShell> {
   bool _ready = false;
-  late final BookRepository _repository;
-  late final SettingsController _settings;
-  late final CloudVoiceSettings _cloudVoiceSettings;
-  late final CloudTtsService _cloudTtsService;
-  late final ReadsnViewAudioHandler _audioHandler;
-  late final NeuralVoiceStore _neuralVoiceStore;
-  late final TtsService _ttsService;
-  late final TtsCatalogService _catalogService;
+  bool _started = false;
+
+  BookRepository _repository = BookRepository();
+  SettingsController _settings = SettingsController();
+  CloudVoiceSettings _cloudVoiceSettings = CloudVoiceSettings();
+  CloudTtsService _cloudTtsService = CloudTtsService();
+  ReadsnViewAudioHandler _audioHandler = ReadsnViewAudioHandler();
+  NeuralVoiceStore _neuralVoiceStore = NeuralVoiceStore();
+  TtsService _ttsService = TtsService(audioHandler: ReadsnViewAudioHandler());
+  TtsCatalogService _catalogService =
+      TtsCatalogService(ttsService: TtsService(audioHandler: ReadsnViewAudioHandler()));
 
   @override
   void initState() {
     super.initState();
-    _repository = BookRepository();
-    _settings = SettingsController();
-    _cloudVoiceSettings = CloudVoiceSettings();
-    _cloudTtsService = CloudTtsService();
-    _audioHandler = ReadsnViewAudioHandler();
-    _neuralVoiceStore = NeuralVoiceStore();
-    _ttsService = TtsService(audioHandler: _audioHandler);
-    _catalogService = TtsCatalogService(ttsService: _ttsService);
-
     WidgetsBinding.instance.addPostFrameCallback((_) => _startInit());
   }
 
   Future<void> _startInit() async {
+    if (_started) return;
+    _started = true;
     await log.event('init', 'start');
     registerParserFactory(BookFormat.epub, const EpubParserFactory());
     registerParserFactory(BookFormat.txt, const TxtParserFactory());
@@ -172,33 +168,36 @@ class _AppShellState extends State<_AppShell> {
     }
 
     return ErrorOverlay(
-      child: MultiProvider(
-        providers: [
-          ChangeNotifierProvider.value(value: _repository),
-          ChangeNotifierProvider.value(value: _ttsService),
-          ChangeNotifierProvider.value(value: _settings),
-          ChangeNotifierProvider.value(value: _catalogService),
-          ChangeNotifierProvider.value(value: _cloudVoiceSettings),
-          Provider.value(value: _cloudTtsService),
-          ChangeNotifierProvider.value(value: _neuralVoiceStore),
-        ],
-        child: Consumer<SettingsController>(
-          builder: (context, settings, _) {
-            return MaterialApp(
-              onGenerateTitle: (context) =>
-                  AppLocalizations.of(context).appTitle,
-              debugShowCheckedModeBanner: false,
-              theme: settings.lightThemeData,
-              darkTheme: settings.darkThemeData,
-              themeMode: settings.materialThemeMode,
-              locale: settings.locale,
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
-              supportedLocales: AppLocalizations.supportedLocales,
-              home: settings.onboardingSeen
-                  ? const LibraryScreen()
-                  : const WelcomeScreen(isFirstRun: true),
-            );
-          },
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: _repository),
+            ChangeNotifierProvider.value(value: _ttsService),
+            ChangeNotifierProvider.value(value: _settings),
+            ChangeNotifierProvider.value(value: _catalogService),
+            ChangeNotifierProvider.value(value: _cloudVoiceSettings),
+            Provider.value(value: _cloudTtsService),
+            ChangeNotifierProvider.value(value: _neuralVoiceStore),
+          ],
+          child: Consumer<SettingsController>(
+            builder: (context, settings, _) {
+              return MaterialApp(
+                onGenerateTitle: (context) =>
+                    AppLocalizations.of(context).appTitle,
+                debugShowCheckedModeBanner: false,
+                theme: settings.lightThemeData,
+                darkTheme: settings.darkThemeData,
+                themeMode: settings.materialThemeMode,
+                locale: settings.locale,
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                supportedLocales: AppLocalizations.supportedLocales,
+                home: settings.onboardingSeen
+                    ? const LibraryScreen()
+                    : const WelcomeScreen(isFirstRun: true),
+              );
+            },
+          ),
         ),
       ),
     );
