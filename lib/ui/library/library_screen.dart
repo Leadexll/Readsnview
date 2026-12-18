@@ -13,6 +13,7 @@ import '../../models/book.dart';
 import '../../models/book_format.dart';
 import '../../services/settings_controller.dart';
 import '../reader/reader_screen.dart';
+import '../settings/debug_log_screen.dart';
 import '../settings/settings_screen.dart';
 
 class LibraryScreen extends StatefulWidget {
@@ -104,6 +105,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
       appBar: AppBar(
         title: Text(l10n.appTitle),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.bug_report_outlined),
+            tooltip: 'Debug log',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const DebugLogScreen(),
+                ),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.color_lens_outlined),
             tooltip: l10n.themeTooltip,
