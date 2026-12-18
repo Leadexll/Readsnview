@@ -50,7 +50,7 @@ const List<NeuralVoiceSpec> neuralVoiceManifest = <NeuralVoiceSpec>[
     piperVoice: 'ta',
     url:
         'https://github.com/Leadexll/Readsnview/releases/download/tts-voices/vits-piper-ta_IN-rasa_female-medium.tar.bz2',
-    size: 63511037,
+    size: 59927064,
   ),
 ];
 
