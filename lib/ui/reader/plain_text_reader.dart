@@ -11,6 +11,7 @@ class PlainTextReader extends StatelessWidget {
     required this.currentWordIndex,
     required this.title,
     required this.onWordTap,
+    this.onWordLongPress,
   });
 
   final List<ContentBlock> blocks;
@@ -18,6 +19,7 @@ class PlainTextReader extends StatelessWidget {
   final int currentWordIndex;
   final String title;
   final ValueChanged<int> onWordTap;
+  final ValueChanged<int>? onWordLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +54,8 @@ class PlainTextReader extends StatelessWidget {
                     ? scheme.onSurface
                     : scheme.onSurface.withValues(alpha: 0.85),
               ),
+              onTap: () => _onBlockTap(block),
+              onLongPress: () => _onBlockLongPress(block),
             ),
           );
         }
@@ -71,5 +75,32 @@ class PlainTextReader extends StatelessWidget {
         return const SizedBox.shrink();
       },
     );
+  }
+
+  void _onBlockTap(TextBlock block) {
+    final startIndex = _blockFirstWordIndex(block);
+    if (startIndex >= 0) onWordTap(startIndex);
+  }
+
+  void _onBlockLongPress(TextBlock block) {
+    final longPress = onWordLongPress;
+    if (longPress == null) return;
+    final startIndex = _blockFirstWordIndex(block);
+    if (startIndex >= 0) longPress(startIndex);
+  }
+
+  static final RegExp _wordRegex = RegExp(r'\S+');
+
+  /// Maps a [block] to the index of its first word in [words] by summing the
+  /// word counts of every block before it. Returns -1 when unmappable.
+  int _blockFirstWordIndex(TextBlock block) {
+    var start = 0;
+    for (final b in blocks) {
+      if (identical(b, block)) return start;
+      if (b is TextBlock) {
+        start += _wordRegex.allMatches(b.text).length;
+      }
+    }
+    return -1;
   }
 }

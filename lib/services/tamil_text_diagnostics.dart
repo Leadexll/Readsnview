@@ -1,7 +1,10 @@
 import 'dart:math';
 
-import '../core/debug_log.dart';
+import 'text_cleanup.dart';
 
+/// Backward-compatible wrapper around [TamilTextHeuristics].
+///
+/// New code should prefer [TamilTextHeuristics] (see text_cleanup.dart).
 class TamilTextDiagnostics {
   static final _loneVowel = RegExp(r'[\u0BBE-\u0BCD]');
   static final _tamilLetter = RegExp(r'[\u0B80-\u0BFF]');
@@ -31,4 +34,7 @@ class TamilTextDiagnostics {
     if (text.length <= maxChars) return text;
     return text.substring(0, maxChars);
   }
+
+  /// Delegates to [TamilTextHeuristics.needsOcr].
+  static bool needsOcr(String text) => TamilTextHeuristics.needsOcr(text);
 }

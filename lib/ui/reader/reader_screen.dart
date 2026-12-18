@@ -13,7 +13,9 @@ import '../../models/book_format.dart';
 import '../../models/word_token.dart';
 import '../../models/content_block.dart';
 import '../../services/language_detector.dart';
+import '../../services/cloud_voice_settings.dart';
 import '../../services/neural_voice_store.dart';
+import '../../services/ocr_service.dart';
 import '../../services/pdf_word_service.dart';
 import '../../services/settings_controller.dart';
 import '../../services/tts_catalog.dart';
@@ -23,7 +25,6 @@ import '../../services/document_parser.dart';
 import '../../services/document_tokenizer.dart';
 import '../voices/unified_voice_sheet.dart';
 import '../voices/voice_install_sheet.dart';
-import '../voices/voice_picker_sheet.dart';
 import 'plain_text_reader.dart';
 import 'reader_controller.dart';
 import 'reader_controls.dart';
@@ -150,12 +151,17 @@ class _ReaderScreenState extends State<ReaderScreen>
     final byPage = <int, List<WordToken>>{};
     var sentenceIndex = 0;
     var globalIndex = 0;
+    // OCR for broken-Tamil PDF pages, using the user's Google Cloud key when
+    // set. Passed lazily so no work happens unless a page needs OCR.
+    final cloudSettings = context.read<CloudVoiceSettings>();
+    final ocr = OcrService(cloudSettings: cloudSettings);
     for (var pageNum = 1; pageNum <= document.pages.length; pageNum++) {
       final pageWords = await PdfWordService.extractPage(
         document: document,
         pageNumber: pageNum,
         startIndex: globalIndex,
         startSentenceIndex: sentenceIndex,
+        ocr: ocr,
       );
       byPage[pageNum] = pageWords.words;
       all.addAll(pageWords.words);
@@ -190,6 +196,8 @@ class _ReaderScreenState extends State<ReaderScreen>
   /// Wires the TTS service to the reader for the current word list.
   void _wireTts(int startWordIndex) {
     final tts = context.read<TtsService>();
+    final settings = context.read<SettingsController>();
+    tts.applyPronunciation = settings.applyPronunciations;
     tts.load(
       words: _reader.words,
       startWordIndex: startWordIndex,
@@ -253,6 +261,12 @@ class _ReaderScreenState extends State<ReaderScreen>
     tts.jumpToWord(index);
     _reader.setCurrentWordIndex(index, notify: true);
     _saveProgress(index);
+  }
+
+  void _onTextWordLongPress(int index) {
+    final words = _reader.words;
+    if (index < 0 || index >= words.length) return;
+    _showPronunciationActions(words[index].text);
   }
 
   void _onTextUserScroll() {
@@ -434,6 +448,122 @@ class _ReaderScreenState extends State<ReaderScreen>
     setState(() => _showControls = !_showControls);
   }
 
+  /// Long-press on a word offers "Add pronunciation" (a shorter gesture than
+  /// the 2 s hold which seeks). Cancels the hold ring so it doesn't also seek.
+  void _handleWordLongPress(PdfViewerGeneralTapHandlerDetails tap) {
+    _cancelHold();
+    final word = _hitTestWord(tap.localPosition);
+    if (word == null) return;
+    _showPronunciationActions(word.text);
+  }
+
+  void _showPronunciationActions(String word) {
+    final settings = context.read<SettingsController>();
+    final hasEntry = settings.hasPronunciation(word);
+    final existing = settings.pronunciationFor(word);
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (sheetContext) {
+        final sheetL10n = sheetContext.l10n;
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(Spacing.lg),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  hasEntry ? '$word → $existing' : word,
+                  style: Theme.of(sheetContext).textTheme.titleMedium,
+                ),
+                const SizedBox(height: Spacing.sm),
+                ListTile(
+                  leading: const Icon(Icons.translate),
+                  title: Text(hasEntry
+                      ? sheetL10n.editPronunciation
+                      : sheetL10n.addPronunciation),
+                  onTap: () async {
+                    Navigator.pop(sheetContext);
+                    await _addPronunciationDialog(context, word);
+                  },
+                ),
+                if (hasEntry)
+                  ListTile(
+                    leading: const Icon(Icons.delete_outline),
+                    title: Text(sheetL10n.removePronunciation),
+                    onTap: () async {
+                      Navigator.pop(sheetContext);
+                      await settings.removePronunciation(word);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(sheetL10n.pronunciationRemoved)),
+                        );
+                      }
+                    },
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _addPronunciationDialog(
+      BuildContext context, String word) async {
+    final l10n = context.l10n;
+    final settings = context.read<SettingsController>();
+    final controller = TextEditingController(
+      text: settings.hasPronunciation(word)
+          ? settings.pronunciationFor(word)
+          : word,
+    );
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        final dialogL10n = dialogContext.l10n;
+        return AlertDialog(
+          title: Text(dialogL10n.addPronunciation),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            decoration: InputDecoration(
+              labelText: dialogL10n.pronunciationReplacementLabel,
+              hintText: dialogL10n.pronunciationReplacementHint,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(dialogL10n.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(dialogL10n.save),
+            ),
+          ],
+        );
+      },
+    );
+    if (saved == true) {
+      final replacement = controller.text.trim();
+      controller.dispose();
+      if (!context.mounted) return;
+      if (replacement.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.pronunciationInvalid)),
+        );
+        return;
+      }
+      await settings.addPronunciation(word, replacement);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.pronunciationSaved)),
+        );
+      }
+    }
+  }
+
   void _cancelHold() {
     _holdTimer?.cancel();
     _holdTimer = null;
@@ -567,8 +697,9 @@ class _ReaderScreenState extends State<ReaderScreen>
                       _handleTap(tap, viewerContext);
                       return true;
                     case PdfViewerGeneralTapType.longPress:
-                      // Hold ring (2s) drives the actual seek; consume the
-                      // default long-press so nothing else happens.
+                      // Long-press offers "Add pronunciation" for the word
+                      // under the finger; the 2s hold ring still drives seek.
+                      _handleWordLongPress(tap);
                       return true;
                     default:
                       return false;
@@ -594,6 +725,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                 currentWordIndex: _reader.currentWordIndex,
                 title: widget.book.title,
                 onWordTap: _onTextWordTap,
+                onWordLongPress: _onTextWordLongPress,
               )
             else
               RichDocumentView(
@@ -629,6 +761,8 @@ class _ReaderScreenState extends State<ReaderScreen>
               child: LinearProgressIndicator(),
             ),
           _buildTopBanners(context, settings, catalogService.catalog),
+          if (tts.state == TtsState.playing)
+            _buildTextBeingReadPanel(context, tts),
         ],
       ),
       bottomNavigationBar: _showControls
@@ -772,6 +906,67 @@ class _ReaderScreenState extends State<ReaderScreen>
     );
   }
 
+  Widget _buildTextBeingReadPanel(BuildContext context, TtsService tts) {
+    final scheme = Theme.of(context).colorScheme;
+    final l10n = context.l10n;
+    final text = tts.currentUtterance;
+    if (text.isEmpty) return const SizedBox.shrink();
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: 0,
+      child: SafeArea(
+        top: false,
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(Spacing.md, 0, Spacing.md, Spacing.md),
+          padding: const EdgeInsets.symmetric(
+              horizontal: Spacing.md, vertical: Spacing.sm),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.18),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.record_voice_over,
+                      size: 16, color: scheme.primary),
+                  const SizedBox(width: Spacing.xs),
+                  Text(
+                    l10n.textBeingRead,
+                    style: Theme.of(context)
+                        .textTheme
+                        .labelSmall
+                        ?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ],
+              ),
+              const SizedBox(height: Spacing.xs),
+              Text(
+                text,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context)
+                    .textTheme
+                    .bodyMedium
+                    ?.copyWith(color: scheme.onSurface),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildMessageBanner(
     BuildContext context,
     String message, {
@@ -890,6 +1085,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     if (tts.state == TtsState.playing) {
       await tts.pause();
     } else {
+      tts.applyPronunciation = context.read<SettingsController>().applyPronunciations;
       tts.load(
         words: _reader.words,
         startWordIndex: _reader.currentWordIndex,

@@ -182,5 +182,22 @@
   "welcomeVoicesBody": "Android 11 and newer: Settings › Text-to-speech output › Google Text-to-Speech › Install voice data. Or use the buttons below.",
   "welcomeGetStarted": "Get started",
   "welcomeClose": "Close help",
-  "welcomeTipOffline": "Offline tip: open a PDF, and if its language voice is missing, ReadsnView will show a banner with an Install button."
+  "welcomeTipOffline": "Offline tip: open a PDF, and if its language voice is missing, ReadsnView will show a banner with an Install button.",
+  "textBeingRead": "Text being read",
+  "pronunciationDictionaryTitle": "Pronunciation dictionary",
+  "pronunciationDictionarySubtitle": "Word → replacement spelling, applied before speech",
+  "addPronunciation": "Add pronunciation",
+  "editPronunciation": "Edit pronunciation",
+  "removePronunciation": "Remove pronunciation",
+  "pronunciationWordLabel": "Word",
+  "pronunciationReplacementLabel": "Pronounce as",
+  "pronunciationWordHint": "e.g. Gif",
+  "pronunciationReplacementHint": "e.g. Jif",
+  "pronunciationEmpty": "No pronunciation overrides yet. Long-press a word in the reader and choose “Add pronunciation”.",
+  "pronunciationSaved": "Pronunciation saved",
+  "pronunciationRemoved": "Pronunciation removed",
+  "pronunciationInvalid": "Enter both a word and its pronunciation.",
+  "clearPronunciation": "Clear all",
+  "pronunciationClearConfirm": "Remove all pronunciation overrides?",
+  "pronunciationAlreadyExists": "Pronunciation already exists. Update it?"
 }

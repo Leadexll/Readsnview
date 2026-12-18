@@ -112,5 +112,22 @@
   "welcomeVoicesBody": "Android 11 மற்றும் அதற்கு மேல்: அமைப்புகள் › உரை-க்கு-பேச்சு வெளியீடு › Google Text-to-Speech › குரல் தரவை நிறுவு. அல்லது கீழே உள்ள பொத்தான்களைப் பயன்படுத்தவும்.",
   "welcomeGetStarted": "தொடங்குங்கள்",
   "welcomeClose": "உதவியை மூடு",
-  "welcomeTipOffline": "ஆஃப்லைன் குறிப்பு: ஒரு PDF ஐத் திறக்கவும்; அதன் மொழிக் குரல் இல்லையெனில், ReadsnView நிறுவல் பொத்தானுடன் ஒரு பேனரைக் காட்டும்."
+  "welcomeTipOffline": "ஆஃப்லைன் குறிப்பு: ஒரு PDF ஐத் திறக்கவும்; அதன் மொழிக் குரல் இல்லையெனில், ReadsnView நிறுவல் பொத்தானுடன் ஒரு பேனரைக் காட்டும்.",
+  "textBeingRead": "வாசிக்கப்படும் உரை",
+  "pronunciationDictionaryTitle": "உச்சரிப்பு அகராதி",
+  "pronunciationDictionarySubtitle": "சொல் → மாற்று எழுத்துக்கூட்டல், பேசுவதற்கு முன் பயன்படுத்தப்படுகிறது",
+  "addPronunciation": "உச்சரிப்பைச் சேர்",
+  "editPronunciation": "உச்சரிப்பைத் திருத்து",
+  "removePronunciation": "உச்சரிப்பை அகற்று",
+  "pronunciationWordLabel": "சொல்",
+  "pronunciationReplacementLabel": "என்று உச்சரிக்க",
+  "pronunciationWordHint": "எ.கா. GIF",
+  "pronunciationReplacementHint": "எ.கா. ஜிஃப்",
+  "pronunciationEmpty": "உச்சரிப்பு மேலடுக்குகள் இன்னும் இல்லை. வாசிப்பில் ஒரு சொல்லை நீண்ட அழுத்தி, “உச்சரிப்பைச் சேர்” என்பதைத் தேர்ந்தெடுக்கவும்.",
+  "pronunciationSaved": "உச்சரிப்பு சேமிக்கப்பட்டது",
+  "pronunciationRemoved": "உச்சரிப்பு அகற்றப்பட்டது",
+  "pronunciationInvalid": "சொல் மற்றும் அதன் உச்சரிப்பு இரண்டையும் உள்ளிடவும்.",
+  "clearPronunciation": "அனைத்தையும் அழி",
+  "pronunciationClearConfirm": "அனைத்து உச்சரிப்பு மேலடுக்குகளையும் அகற்றவா?",
+  "pronunciationAlreadyExists": "உச்சரிப்பு ஏற்கனவே உள்ளது. அதைப் புதுப்பிக்கவா?"
 }

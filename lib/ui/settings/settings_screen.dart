@@ -12,6 +12,7 @@ import '../voices/cloud_voice_settings_sheet.dart';
 import '../voices/voice_install_sheet.dart';
 import '../voices/voice_picker_sheet.dart';
 import 'debug_log_screen.dart';
+import 'pronunciation_dictionary_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -62,6 +63,19 @@ class SettingsScreen extends StatelessWidget {
             subtitle: Text(l10n.cloudVoiceSectionSubtitle),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => showCloudVoiceSettings(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.translate),
+            title: Text(l10n.pronunciationDictionaryTitle),
+            subtitle: Text(l10n.pronunciationDictionarySubtitle),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const PronunciationDictionaryScreen(),
+                ),
+              );
+            },
           ),
           _SectionHeader(title: l10n.languageSection),
           _LanguageTile(

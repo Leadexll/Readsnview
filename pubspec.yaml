@@ -41,6 +41,8 @@ dependencies:
   shared_preferences: 2.5.6
   # Secure API key storage for cloud TTS (BYOK)
   flutter_secure_storage: 9.2.4
+  # Unicode NFC normalization for Tamil text cleanup before TTS
+  unorm_dart: 0.3.4
   # HTTP client for cloud TTS APIs (caret: pdfrx_engine requires ^1.6.0)
   http: ^1.6.0
 

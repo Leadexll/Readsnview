@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import '../models/word_token.dart';
 import '../models/content_block.dart';
+import 'text_cleanup.dart';
 
 /// Single tokenizer for all text blocks (replaces TextWordService).
 class DocumentTokenizer {
@@ -17,7 +18,10 @@ class DocumentTokenizer {
     var sentenceIndex = 0;
     for (final block in blocks) {
       if (block is! TextBlock) continue; // images have no words
-      for (final match in _wordRegex.allMatches(block.text)) {
+      // NFC-normalize the block text once before tokenizing so Tamil vowel
+      // signs are in composed form (matches what TTS will receive).
+      final normalized = TextCleanup.nfc(block.text);
+      for (final match in _wordRegex.allMatches(normalized)) {
         final text = match.group(0)!;
         words.add(WordToken(
           index: index++,

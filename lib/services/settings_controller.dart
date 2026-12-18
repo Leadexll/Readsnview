@@ -57,6 +57,7 @@ class SettingsController extends ChangeNotifier {
   static const String _neuralVoiceSidsKey = 'neural_voice_sids';
   static const String _cloudVoicesKey = 'cloud_voices';
   static const String _safeReaderKey = 'safe_reader';
+  static const String _pronunciationsKey = 'pronunciation_dictionary';
   static const int _maxRecentLanguages = 8;
 
   SharedPreferences? _prefs;
@@ -70,6 +71,7 @@ class SettingsController extends ChangeNotifier {
   final Map<String, VoiceChoice> _choices = {};
   final Map<String, int> _neuralVoiceSids = {};
   final Map<String, String> _cloudVoices = {}; // languageCode -> voiceName
+  final Map<String, String> _pronunciations = {}; // word -> replacement spelling
 
   Locale? get locale {
     switch (_appLocale) {
@@ -193,6 +195,25 @@ class SettingsController extends ChangeNotifier {
             final code = languageSubtag('${entry.key}');
             if (voiceName.isNotEmpty && code.isNotEmpty) {
               _cloudVoices[code] = voiceName;
+            }
+          }
+        }
+      } catch (_) {
+        // Ignore corrupted preferences and start fresh.
+      }
+    }
+
+    _pronunciations.clear();
+    final rawPronunciations = prefs.getString(_pronunciationsKey);
+    if (rawPronunciations != null && rawPronunciations.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawPronunciations);
+        if (decoded is Map) {
+          for (final entry in decoded.entries) {
+            final word = '${entry.key}'.trim();
+            final replacement = '${entry.value}'.trim();
+            if (word.isNotEmpty && replacement.isNotEmpty) {
+              _pronunciations[word] = replacement;
             }
           }
         }
@@ -372,6 +393,75 @@ class SettingsController extends ChangeNotifier {
         _dismissedBannersKey,
         _dismissedBanners.toList(),
       );
+    }
+    notifyListeners();
+  }
+
+  // ---- Pronunciation dictionary (word -> replacement spelling) ----
+
+  /// Lower-case key used for lookups (TTS engines are case-insensitive).
+  static String _pronKey(String word) => word.trim().toLowerCase();
+
+  /// Immutable snapshot of the pronunciation dictionary.
+  Map<String, String> get pronunciations =>
+      Map<String, String>.unmodifiable(_pronunciations);
+
+  /// Whether [word] has a pronunciation override.
+  bool hasPronunciation(String word) =>
+      _pronunciations.containsKey(_pronKey(word));
+
+  /// Replacement spelling for [word], or [word] itself when unset.
+  String pronunciationFor(String word) =>
+      _pronunciations[_pronKey(word)] ?? word;
+
+  /// Applies the dictionary to a whole utterance, replacing each whitespace
+  /// token that has an entry. Non-word punctuation stays in place.
+  String applyPronunciations(String utterance) {
+    if (_pronunciations.isEmpty) return utterance;
+    return utterance.replaceAllMapped(
+      RegExp(r'\S+'),
+      (m) {
+        final token = m.group(0)!;
+        final cleaned = token.replaceAll(RegExp(r'[^\p{L}\p{N}]'), unicode: true);
+        final replacement = _pronunciations[_pronKey(cleaned)];
+        if (replacement == null) return token;
+        // Keep trailing punctuation from the original token.
+        final trailing = token.substring(cleaned.length);
+        return '$replacement$trailing';
+      },
+    );
+  }
+
+  Future<void> addPronunciation(String word, String replacement) async {
+    final key = _pronKey(word);
+    final value = replacement.trim();
+    if (key.isEmpty || value.isEmpty) return;
+    if (_pronunciations[key] == value) return;
+    _pronunciations[key] = value;
+    final prefs = _prefs;
+    if (prefs != null) {
+      await prefs.setString(_pronunciationsKey, jsonEncode(_pronunciations));
+    }
+    notifyListeners();
+  }
+
+  Future<void> removePronunciation(String word) async {
+    final key = _pronKey(word);
+    if (!_pronunciations.containsKey(key)) return;
+    _pronunciations.remove(key);
+    final prefs = _prefs;
+    if (prefs != null) {
+      await prefs.setString(_pronunciationsKey, jsonEncode(_pronunciations));
+    }
+    notifyListeners();
+  }
+
+  Future<void> clearPronunciations() async {
+    if (_pronunciations.isEmpty) return;
+    _pronunciations.clear();
+    final prefs = _prefs;
+    if (prefs != null) {
+      await prefs.setString(_pronunciationsKey, jsonEncode(_pronunciations));
     }
     notifyListeners();
   }

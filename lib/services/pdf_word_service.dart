@@ -4,12 +4,18 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../core/debug_log.dart';
 import '../models/word_token.dart';
+import 'ocr_service.dart';
 import 'tamil_text_diagnostics.dart';
+import 'text_cleanup.dart';
 
 /// Extracts word tokens (text + bounding boxes) from a PDF using its text layer.
 ///
 /// This preserves the original layout: the returned bounds map directly onto
 /// the rendered PDF page, so highlights can be drawn on top of the page.
+///
+/// When a page's text layer is clearly Tamil but looks broken (lone vowel
+/// signs, very few Tamil letters), the page is passed through OCR
+/// ([OcrService]) and the recognized words are used instead.
 class PdfWordService {
   /// Extracts words for a single page. Returns an empty list when the page has
   /// no selectable text layer (e.g. a scanned document).
@@ -18,14 +24,38 @@ class PdfWordService {
     required int pageNumber, // 1-based
     required int startIndex,
     required int startSentenceIndex,
+    OcrService? ocr,
   }) async {
     final page = document.pages[pageNumber - 1];
     // loadStructuredText returns the reading-order text plus per-character
     // geometry (origin bottom-left, PDF points).
     final pageText = await page.loadStructuredText(ensureLoaded: true);
     final fullText = pageText.fullText;
-    if (fullText.trim().isEmpty) {
-      log.event('pdf', 'page $pageNumber: empty text');
+    final textLayerEmpty = fullText.trim().isEmpty;
+    if (textLayerEmpty) {
+      log.event('pdf', 'page $pageNumber: empty text layer');
+    }
+
+    final preview = TamilTextDiagnostics.preview(fullText);
+    final broken = TamilTextDiagnostics.isLikelyBroken(fullText);
+    if (broken) {
+      log.warn('pdf page $pageNumber: BROKEN Tamil detected "$preview"');
+    } else if (!textLayerEmpty) {
+      log.event('pdf', 'page $pageNumber: "$preview"');
+    }
+
+    // If the page has no text layer, or its text layer looks broken / lacks
+    // Tamil letters, attempt OCR to recover readable text.
+    final needsOcr =
+        textLayerEmpty || TamilTextDiagnostics.needsOcr(fullText);
+    String? ocrText;
+    if (needsOcr && ocr != null) {
+      log.event('pdf',
+          'page $pageNumber: OCR fallback (tamil heuristic triggered)');
+      ocrText = await _ocrPage(ocr, page);
+    }
+
+    if (textLayerEmpty && (ocrText == null || ocrText.isEmpty)) {
       return PageWords(
         pageNumber: pageNumber,
         words: const [],
@@ -33,24 +63,23 @@ class PdfWordService {
       );
     }
 
-    final preview = TamilTextDiagnostics.preview(fullText);
-    final broken = TamilTextDiagnostics.isLikelyBroken(fullText);
-    if (broken) {
-      log.warn('pdf page $pageNumber: BROKEN Tamil detected "$preview"');
-    } else {
-      log.event('pdf', 'page $pageNumber: "$preview"');
-    }
-
     final words = <WordToken>[];
     var sentenceIndex = startSentenceIndex;
     var globalIndex = startIndex;
 
+    final source = (ocrText != null && ocrText.isNotEmpty) ? ocrText : fullText;
+    final usingOcr = identical(source, ocrText);
     final regex = RegExp(r'\S+');
-    for (final match in regex.allMatches(fullText)) {
+    for (final match in regex.allMatches(source)) {
       final start = match.start;
       final end = match.end; // exclusive
-      final text = match.group(0)!;
-      final rect = _boundsForRange(pageText, start, end);
+      final text = TextCleanup.nfc(match.group(0)!);
+      // OCR text has no character geometry in this PDF page, so words from OCR
+      // get zero bounds (no per-word highlight). Only the text layer words map
+      // onto rendered page positions.
+      final rect = usingOcr
+          ? Rect.zero
+          : _boundsForRange(pageText, start, end);
       if (rect == null) continue;
       words.add(WordToken(
         index: globalIndex++,
@@ -74,6 +103,37 @@ class PdfWordService {
       words: words,
       pageSize: Size(page.width, page.height),
     );
+  }
+
+  /// Renders [page] and OCRs it. Returns recognized text or null.
+  static Future<String?> _ocrPage(OcrService ocr, PdfPage page) async {
+    try {
+      final image = await page.renderForDisplay(
+        width: (page.width * 2).round(),
+        height: (page.height * 2).round(),
+      );
+      if (image == null) {
+        log.warn('pdf: OCR page ${page.pageNumber}: renderForDisplay returned null');
+        return null;
+      }
+      try {
+        final byteData =
+            await image.toByteData(format: ImageByteFormat.png);
+        if (byteData == null) return null;
+        final result =
+            await ocr.recognize(imageBytes: byteData.buffer.asUint8List());
+        if (result.isSuccessful) {
+          log.event('pdf',
+              'page ${page.pageNumber}: OCR text=${result.text.length}c (${result.engine})');
+          return result.text;
+        }
+      } finally {
+        image.dispose();
+      }
+    } catch (e) {
+      await log.error('pdf OCR failed: $e');
+    }
+    return null;
   }
 
   static bool _endsSentence(String word) {

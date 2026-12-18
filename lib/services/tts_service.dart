@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import '../core/debug_log.dart';
 import '../models/word_token.dart';
 import 'audio_handler.dart';
+import 'chunk_builder.dart';
 import 'cloud_tts_service.dart';
 import 'cloud_voice_settings.dart';
 import 'language_names.dart';
@@ -101,6 +102,22 @@ class TtsService extends ChangeNotifier {
   /// Fired on any TTS platform error so the reader can show a SnackBar.
   void Function(String message)? onPlaybackError;
 
+  /// Applies the user's pronunciation dictionary to an utterance before it is
+  /// sent to any TTS engine. Set by the reader from SettingsController.
+  String Function(String utterance)? applyPronunciation;
+
+  /// Returns [text] with the pronunciation dictionary applied (no-op when no
+  /// override is installed).
+  String _pronounced(String text) {
+    final fn = applyPronunciation;
+    if (fn == null) return text;
+    try {
+      return fn(text);
+    } catch (_) {
+      return text;
+    }
+  }
+
   void _emitPlaybackError(String message) {
     _engineWarning = message;
     onPlaybackError?.call(message);
@@ -168,6 +185,7 @@ class TtsService extends ChangeNotifier {
         startWordIndex.clamp(0, words.isEmpty ? 0 : words.length - 1);
     _bookTitle = bookTitle;
     _hasWordProgress = false;
+    _currentUtterance = '';
     notifyListeners();
   }
 
@@ -400,28 +418,31 @@ class TtsService extends ChangeNotifier {
 
   bool _playLock = false;
 
-  /// Chunk words at sentence boundaries into groups of 200-400 chars.
-  List<List<WordToken>> _buildChunks() {
-    final chunks = <List<WordToken>>[];
-    var i = _currentWordIndex.clamp(0, _words.length - 1);
-    while (i < _words.length) {
-      final current = <WordToken>[];
-      var charCount = 0;
-      final sentence = _words[i].sentenceIndex;
-      while (i < _words.length &&
-          _words[i].sentenceIndex == sentence &&
-          charCount < 400) {
-        current.add(_words[i]);
-        charCount += _words[i].text.length + 1; // +1 for space
-        i++;
-      }
-      if (current.isEmpty && i < _words.length) {
-        current.add(_words[i]);
-        i++;
-      }
-      chunks.add(current);
+  /// The exact text sent to the TTS engine for the chunk currently being
+  /// spoken. Consumed by the reader's "Text being read" panel.
+  String _currentUtterance = '';
+  String get currentUtterance => _currentUtterance;
+
+  /// Logs the first and last [edge] characters of a chunk's text (the rest is
+  /// elided so long chunks don't flood the debug log).
+  Future<void> _logChunkEdges(
+      String label, int ci, String text, [int edge = 20]) async {
+    if (text.length <= edge * 2) {
+      await log.event('tts', '$label chunk $ci "${text}"');
+      return;
     }
-    return chunks;
+    final head = text.substring(0, edge);
+    final tail = text.substring(text.length - edge);
+    await log.event('tts',
+        '$label chunk $ci len=${text.length} head="$head" tail="$tail"');
+  }
+
+  /// Sets the currently-spoken utterance and notifies listeners so the reader
+  /// can refresh its "Text being read" panel.
+  void _trackUtterance(String text) {
+    if (_currentUtterance == text) return;
+    _currentUtterance = text;
+    notifyListeners();
   }
 
   /// Neural: pre-warm engine, chunk, synthesize+play with timeline.
@@ -451,15 +472,17 @@ class TtsService extends ChangeNotifier {
       }
     }
 
-    final chunks = _buildChunks();
+    final chunks = ChunkBuilder.build(_words, startWordIndex: _currentWordIndex);
     await log.event('tts', 'neural chunks=${chunks.length}');
 
     NeuralClip? prefetch;
     for (var ci = 0; ci < chunks.length; ci++) {
       if (session != _session || _state != TtsState.playing) return;
       final chunk = chunks[ci];
-      final text = chunk.map((w) => w.text).join(' ');
+      final text = _pronounced(chunk.map((w) => w.text).join(' '));
       _chunkWordOffsets = _computeWordOffsets(chunk, text);
+      _trackUtterance(text);
+      await _logChunkEdges('neural', ci, text);
 
       NeuralClip? clip;
       if (prefetch != null) {
@@ -483,7 +506,7 @@ class TtsService extends ChangeNotifier {
 
       // Prefetch next chunk while playing current
       if (ci + 1 < chunks.length) {
-        final nextText = chunks[ci + 1].map((w) => w.text).join(' ');
+        final nextText = _pronounced(chunks[ci + 1].map((w) => w.text).join(' '));
         unawaited(_neural.synthesize(voiceId: voiceId, text: nextText, speed: _uiSpeed).then((c) {
           prefetch = c;
         }).catchError((_) {}));
@@ -524,13 +547,15 @@ class TtsService extends ChangeNotifier {
     // NFC-normalize Tamil text
     final bool isTamil = languageSubtag(languageCode) == 'ta';
 
-    final chunks = _buildChunks();
+    final chunks = ChunkBuilder.build(_words, startWordIndex: _currentWordIndex);
     await log.event('tts', 'cloud chunks=${chunks.length} lang=$languageCode voice=$_cloudVoiceName tamil=$isTamil');
 
     for (var ci = 0; ci < chunks.length; ci++) {
       if (session != _session || _state != TtsState.playing) return;
       final chunk = chunks[ci];
-      var text = chunk.map((w) => w.text).join(' ');
+      var text = _pronounced(chunk.map((w) => w.text).join(' '));
+      _trackUtterance(text);
+      await _logChunkEdges('cloud', ci, text);
 
       final preview = text.length > 40 ? '${text.substring(0, 40)}...' : text;
       await log.event('tts',
@@ -698,14 +723,16 @@ class TtsService extends ChangeNotifier {
       }
     } catch (_) {}
 
-    final chunks = _buildChunks();
+    final chunks = ChunkBuilder.build(_words, startWordIndex: _currentWordIndex);
     await log.event('tts', 'system chunks=${chunks.length} words=${_words.length}');
 
     for (var ci = 0; ci < chunks.length; ci++) {
       if (session != _session || _state != TtsState.playing) return;
       final chunk = chunks[ci];
-      final utterance = chunk.map((w) => w.text).join(' ');
+      final utterance = _pronounced(chunk.map((w) => w.text).join(' '));
       _chunkWordOffsets = _computeWordOffsets(chunk, utterance);
+      _trackUtterance(utterance);
+      await _logChunkEdges('system', ci, utterance);
       _hasWordProgress = false;
       _startFallbackTimer(chunk);
 
