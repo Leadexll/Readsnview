@@ -48,10 +48,17 @@ class DebugLog {
   }
 
   Future<void> error(String message, [StackTrace? stack]) async {
-    final st = stack?.toString() ?? '';
+    final st = _truncateStack(stack);
     final line = '${_ts()} E $message${st.isNotEmpty ? '\n$st' : ''}';
     debugPrint(line);
     await _write(line);
+  }
+
+  static String _truncateStack(StackTrace? stack) {
+    if (stack == null) return '';
+    final lines = stack.toString().split('\n');
+    if (lines.length <= 12) return stack.toString();
+    return '${lines.take(12).join('\n')}\n  ... (${lines.length - 12} more frames)';
   }
 
   /// Convenience: event with a category tag.

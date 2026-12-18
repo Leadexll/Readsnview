@@ -33,6 +33,7 @@ class DownloadedVoiceStatus {
 
 class NeuralVoiceStore extends ChangeNotifier {
   final Map<String, DownloadedVoiceStatus> _status = {};
+  String? _downloading;
 
   static String? _rootDir;
 
@@ -90,6 +91,11 @@ class NeuralVoiceStore extends ChangeNotifier {
   Future<void> download(String voiceId) async {
     final spec = neuralVoiceById(voiceId);
     if (spec == null) return;
+    if (_downloading != null) {
+      throw StateError('Already downloading $_downloading. Wait for it to finish.');
+    }
+    _downloading = voiceId;
+
     await log.event('download', 'start $voiceId (${spec.size} bytes)');
     final dir = await voiceDir(spec);
     await Directory(dir).create(recursive: true);
@@ -131,27 +137,45 @@ class NeuralVoiceStore extends ChangeNotifier {
         }
         await log.event('download', 'downloaded $received bytes, extracting...');
 
-        // Decode bz2 + tar
         final bz2 = BZip2Decoder().decodeBytes(Uint8List.fromList(bytes));
         final tar = TarDecoder().decodeBytes(bz2);
-        var extracted = 0;
+
+        String? foundOnnx;
+        bool foundTokens = false;
         for (final entry in tar.files) {
-          final name = entry.name.split('/').last;
-          if (name.endsWith('.onnx') || name.endsWith('.txt')) {
-            await File('$dir/$name').writeAsBytes(entry.content);
-            extracted++;
+          final fullName = entry.name;
+          final name = fullName.split('/').last;
+          await log.event('download', '  entry: $fullName (${entry.size} bytes)');
+
+          if (name.endsWith('.onnx')) {
+            foundOnnx = name;
+            await File('$dir/model.onnx').writeAsBytes(entry.content);
+            await log.event('download', '  -> wrote model.onnx from $name');
+          } else if (name == 'tokens.txt') {
+            foundTokens = true;
+            await File('$dir/tokens.txt').writeAsBytes(entry.content);
+            await log.event('download', '  -> wrote tokens.txt');
           }
         }
-        await log.event('download', 'extracted $extracted files');
 
-        // Verify required files exist
-        final modelFile = File('$dir/${spec.modelFileName}');
-        final tokensFile = File('$dir/${spec.tokensFileName}');
-        if (!modelFile.existsSync() || modelFile.lengthSync() == 0) {
-          throw StateError('model.onnx missing or empty after extraction');
+        if (foundOnnx == null) {
+          throw StateError(
+              'No .onnx file found in archive. Sherpa-onnx VITS packages '
+              'contain a voice-named .onnx file — none was extracted.');
         }
-        if (!tokensFile.existsSync() || tokensFile.lengthSync() == 0) {
-          throw StateError('tokens.txt missing or empty after extraction');
+        if (!foundTokens) {
+          throw StateError(
+              'tokens.txt not found in archive. This tar is not a valid '
+              'sherpa-onnx pre-converted voice.');
+        }
+
+        final modelFile = File('$dir/model.onnx');
+        final tokensFile = File('$dir/tokens.txt');
+        if (modelFile.lengthSync() == 0) {
+          throw StateError('model.onnx is empty after extraction');
+        }
+        if (tokensFile.lengthSync() == 0) {
+          throw StateError('tokens.txt is empty after extraction');
         }
 
         await _set(
@@ -161,7 +185,8 @@ class NeuralVoiceStore extends ChangeNotifier {
             progress: 1,
           ),
         );
-        await log.event('download', 'done $voiceId model=${modelFile.lengthSync()}B tokens=${tokensFile.lengthSync()}B');
+        await log.event('download',
+            'done $voiceId from=$foundOnnx model=${modelFile.lengthSync()}B tokens=${tokensFile.lengthSync()}B');
       } finally {
         client.close();
       }
@@ -176,6 +201,8 @@ class NeuralVoiceStore extends ChangeNotifier {
         ),
       );
       rethrow;
+    } finally {
+      _downloading = null;
     }
   }
 

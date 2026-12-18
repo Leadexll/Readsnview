@@ -15,10 +15,10 @@ class _DebugLogScreenState extends State<DebugLogScreen> {
   String _text = '';
   bool _loading = true;
 
-  static String _last200(String full) {
+  static String _lastN(String full, int n) {
     final lines = full.split('\n');
-    if (lines.length <= 200) return full;
-    return lines.sublist(lines.length - 200).join('\n');
+    if (lines.length <= n) return full;
+    return lines.sublist(lines.length - n).join('\n');
   }
 
   @override
@@ -96,14 +96,14 @@ class _DebugLogScreenState extends State<DebugLogScreen> {
                               child: FilledButton.tonalIcon(
                                 onPressed: () {
                                   Clipboard.setData(ClipboardData(
-                                      text: _last200(_text)));
+                                      text: _lastN(_text, 50)));
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     const SnackBar(
-                                        content: Text('Last 200 lines copied')),
+                                        content: Text('Last 50 lines copied')),
                                   );
                                 },
                                 icon: const Icon(Icons.copy, size: 18),
-                                label: const Text('Last 200'),
+                                label: const Text('Last 50'),
                               ),
                             ),
                             const SizedBox(width: Spacing.sm),

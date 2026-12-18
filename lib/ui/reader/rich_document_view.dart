@@ -358,12 +358,15 @@ class _SentenceViewState extends State<_SentenceView> {
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Text.rich(
-        TextSpan(children: _spans ?? const <InlineSpan>[]),
-        style: Theme.of(context)
-            .textTheme
-            .bodyLarge
-            ?.copyWith(fontSize: 18, height: 1.5),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Text.rich(
+          TextSpan(children: _spans ?? const <InlineSpan>[]),
+          style: Theme.of(context)
+              .textTheme
+              .bodyLarge
+              ?.copyWith(fontSize: 18, height: 1.5),
+        ),
       ),
     );
   }
