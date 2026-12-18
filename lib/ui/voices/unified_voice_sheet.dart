@@ -34,12 +34,6 @@ Future<void> showUnifiedVoiceSheet(
       final l10n = ctx.l10n;
       final maxHeight = MediaQuery.sizeOf(ctx).height * 0.88;
 
-      // Refresh disk status once so the UI doesn't show "download" for an
-      // already-downloaded voice after a sheet close/reopen.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        voiceStore.refreshStatus();
-      });
-
       return SafeArea(
         top: false,
         child: SizedBox(

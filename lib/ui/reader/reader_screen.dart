@@ -13,6 +13,7 @@ import '../../models/book_format.dart';
 import '../../models/word_token.dart';
 import '../../models/content_block.dart';
 import '../../services/language_detector.dart';
+import '../../services/neural_voice_store.dart';
 import '../../services/pdf_word_service.dart';
 import '../../services/settings_controller.dart';
 import '../../services/tts_catalog.dart';
@@ -917,6 +918,9 @@ class _ReaderScreenState extends State<ReaderScreen>
   }
 
   Future<void> _pickVoice(BuildContext context) async {
+    // Refresh disk status before opening the sheet so downloaded voices
+    // show as "available offline" after a close/reopen.
+    context.read<NeuralVoiceStore>().refreshStatus();
     await showUnifiedVoiceSheet(
       context,
       languageCode: _detectedLanguage?.code ?? '',
