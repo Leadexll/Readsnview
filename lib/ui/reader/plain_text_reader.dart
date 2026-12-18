@@ -44,18 +44,20 @@ class PlainTextReader extends StatelessWidget {
 
           return Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: SelectableText(
-              block.text,
-              style: TextStyle(
-                fontSize: isHeading ? 22 : 18,
-                fontWeight: isHeading ? FontWeight.w700 : FontWeight.w400,
-                height: 1.6,
-                color: isCurrentSentence
-                    ? scheme.onSurface
-                    : scheme.onSurface.withValues(alpha: 0.85),
-              ),
-              onTap: () => _onBlockTap(block),
+            child: GestureDetector(
               onLongPress: () => _onBlockLongPress(block),
+              child: SelectableText(
+                block.text,
+                style: TextStyle(
+                  fontSize: isHeading ? 22 : 18,
+                  fontWeight: isHeading ? FontWeight.w700 : FontWeight.w400,
+                  height: 1.6,
+                  color: isCurrentSentence
+                      ? scheme.onSurface
+                      : scheme.onSurface.withValues(alpha: 0.85),
+                ),
+                onTap: () => _onBlockTap(block),
+              ),
             ),
           );
         }

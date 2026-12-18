@@ -63,7 +63,7 @@ class TextCleanup {
   static String _removePhrase(String text, String phrase) {
     final escaped = RegExp.escape(phrase);
     final regex = RegExp(
-      '(^|[\\s,;:\\-—])(?:$escaped)(?=$|[\\s,;:\\.!?\\-—])',
+      '(^|[\\s,;:\\-])($escaped)(?=[\\s,;:\\.!?\\-]|\$)',
       caseSensitive: false,
     );
     return text.replaceAllMapped(regex, (m) {

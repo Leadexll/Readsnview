@@ -422,11 +422,12 @@ class SettingsController extends ChangeNotifier {
       RegExp(r'\S+'),
       (m) {
         final token = m.group(0)!;
-        final cleaned = token.replaceAll(RegExp(r'[^\p{L}\p{N}]'), unicode: true);
-        final replacement = _pronunciations[_pronKey(cleaned)];
+        final lettersOnly =
+            token.replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
+        final replacement = _pronunciations[_pronKey(lettersOnly)];
         if (replacement == null) return token;
         // Keep trailing punctuation from the original token.
-        final trailing = token.substring(cleaned.length);
+        final trailing = token.substring(lettersOnly.length);
         return '$replacement$trailing';
       },
     );
