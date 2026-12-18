@@ -34,6 +34,7 @@ class DownloadedVoiceStatus {
 
 class NeuralVoiceStore extends ChangeNotifier {
   final Map<String, DownloadedVoiceStatus> _status = {};
+  final Map<String, bool> _available = {};
   String? _downloading;
 
   static String? _rootDir;
@@ -48,6 +49,48 @@ class NeuralVoiceStore extends ChangeNotifier {
         progress: 0,
       );
     }
+  }
+
+  /// Whether the catalog file for [voiceId] was confirmed reachable.
+  /// Null means "not checked yet".
+  bool? getVoiceAvailable(String voiceId) {
+    final spec = neuralVoiceById(voiceId);
+    if (spec == null) return false;
+    return _available[voiceId];
+  }
+
+  /// Sends a HEAD request to confirm the catalog file exists. Never throws.
+  Future<bool> checkVoiceAvailable(String voiceId) async {
+    final spec = neuralVoiceById(voiceId);
+    if (spec == null) return false;
+    final cached = _available[voiceId];
+    if (cached != null) return cached;
+    try {
+      final client = http.Client();
+      try {
+        final request = http.Request('HEAD', Uri.parse(spec.url));
+        final response = await client.send(request);
+        final ok = response.statusCode == 200;
+        _available[voiceId] = ok;
+        await log.event('voice', 'HEAD $voiceId -> ${response.statusCode} ok=$ok');
+        return ok;
+      } finally {
+        client.close();
+      }
+    } catch (e, st) {
+      await log.error('HEAD check failed for $voiceId: $e', st);
+      _available[voiceId] = false;
+      return false;
+    }
+  }
+
+  /// Pre-check availability for voices that are not yet downloaded.
+  Future<void> refreshAvailable() async {
+    for (final spec in neuralVoiceManifest) {
+      if (_status[spec.id]?.isDownloaded ?? false) continue;
+      await checkVoiceAvailable(spec.id);
+    }
+    notifyListeners();
   }
 
   DownloadedVoiceStatus statusOf(String voiceId) =>

@@ -62,18 +62,20 @@ class ErrorOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
+    return Directionality(
       textDirection: TextDirection.ltr,
-      children: [
-        child,
-        ValueListenableBuilder<ErrorDisplayInfo?>(
-          valueListenable: currentError,
-          builder: (context, info, _) {
-            if (info == null) return const SizedBox.shrink();
-            return _ErrorBanner(info: info);
-          },
-        ),
-      ],
+      child: Stack(
+        children: [
+          child,
+          ValueListenableBuilder<ErrorDisplayInfo?>(
+            valueListenable: currentError,
+            builder: (context, info, _) {
+              if (info == null) return const SizedBox.shrink();
+              return _ErrorBanner(info: info);
+            },
+          ),
+        ],
+      ),
     );
   }
 }
@@ -136,7 +138,7 @@ class _ErrorBanner extends StatelessWidget {
                     TextButton(
                       onPressed: () {
                         Clipboard.setData(ClipboardData(text: text));
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                           const SnackBar(
                               content: Text('Error copied to clipboard')),
                         );

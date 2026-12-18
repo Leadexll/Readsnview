@@ -35,6 +35,11 @@ Future<void> showUnifiedVoiceSheet(
       final l10n = ctx.l10n;
       final maxHeight = MediaQuery.sizeOf(ctx).height * 0.88;
 
+      // Pre-check HEAD so Download buttons show only for reachable files.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        voiceStore.refreshAvailable();
+      });
+
       return SafeArea(
         top: false,
         child: SizedBox(
@@ -106,58 +111,13 @@ Future<void> showUnifiedVoiceSheet(
                   subtitle: l10n.cloudVoiceBundledSectionSubtitle,
                 ),
                 const SizedBox(height: Spacing.sm),
-                for (final spec in neuralVoiceManifest)
-                  _OfflineVoiceTile(
-                    spec: spec,
-                    status: voiceStore.statusOf(spec.id),
-                    label: _labelForKey(context, spec.labelKey),
-                    selected: !settings.isUsingCloudVoice(code) &&
-                        code == spec.language &&
-                        settings.neuralVoiceSidFor(code) ==
-                            TtsService.neuralSidForVoiceId(spec.id),
-                    onSelect: () async {
-                      Navigator.of(context).pop();
-                      final sid = TtsService.neuralSidForVoiceId(spec.id);
-                      await settings.setNeuralVoiceSid(
-                          spec.language, sid);
-                      await settings.clearCloudVoiceFor(spec.language);
-                      tts.configureNeural(
-                          languageCode: spec.language, sid: sid);
-                      tts.disableCloudVoice();
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(l10n.voiceUpdated)),
-                      );
-                    },
-                    onDownload: () async {
-                      try {
-                        await voiceStore.download(spec.id);
-                      } catch (e, st) {
-                        await log.error('voice download failed: $e', st);
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Download failed: $e')),
-                          );
-                        }
-                        return;
-                      }
-                      if (!context.mounted) return;
-                      final sid =
-                          TtsService.neuralSidForVoiceId(spec.id);
-                      await settings.setNeuralVoiceSid(
-                          spec.language, sid);
-                      await settings.clearCloudVoiceFor(spec.language);
-                      tts.configureNeural(
-                          languageCode: spec.language, sid: sid);
-                      tts.disableCloudVoice();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                              '${_labelForKey(context, spec.labelKey)} ready. Tap Play.'),
-                        ),
-                      );
-                    },
-                  ),
+                _buildOfflineVoices(
+                  context,
+                  settings,
+                  tts,
+                  voiceStore,
+                  code,
+                ),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: Spacing.xs),
                   child: Text(
@@ -191,6 +151,66 @@ Future<void> showUnifiedVoiceSheet(
       );
     },
   );
+}
+
+List<Widget> _buildOfflineVoices(
+  BuildContext context,
+  SettingsController settings,
+  TtsService tts,
+  NeuralVoiceStore voiceStore,
+  String code,
+) {
+  final l10n = context.l10n;
+  return [
+    for (final spec in neuralVoiceManifest)
+      _OfflineVoiceTile(
+        spec: spec,
+        status: voiceStore.statusOf(spec.id),
+        label: _labelForKey(context, spec.labelKey),
+        available: voiceStore.getVoiceAvailable(spec.id),
+        selected: !settings.isUsingCloudVoice(code) &&
+            code == spec.language &&
+            settings.neuralVoiceSidFor(code) ==
+                TtsService.neuralSidForVoiceId(spec.id),
+        onSelect: () async {
+          Navigator.of(context).pop();
+          final sid = TtsService.neuralSidForVoiceId(spec.id);
+          await settings.setNeuralVoiceSid(spec.language, sid);
+          await settings.clearCloudVoiceFor(spec.language);
+          tts.configureNeural(languageCode: spec.language, sid: sid);
+          tts.disableCloudVoice();
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(l10n.voiceUpdated)),
+          );
+        },
+        onDownload: () async {
+          try {
+            await voiceStore.download(spec.id);
+          } catch (e, st) {
+            await log.error('voice download failed: $e', st);
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Download failed: $e')),
+              );
+            }
+            return;
+          }
+          if (!context.mounted) return;
+          final sid = TtsService.neuralSidForVoiceId(spec.id);
+          await settings.setNeuralVoiceSid(spec.language, sid);
+          await settings.clearCloudVoiceFor(spec.language);
+          tts.configureNeural(languageCode: spec.language, sid: sid);
+          tts.disableCloudVoice();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                  '${_labelForKey(context, spec.labelKey)} ready. Tap Play.'),
+            ),
+          );
+        },
+      ),
+  ];
 }
 
 String _labelForKey(BuildContext context, String key) {
@@ -706,6 +726,7 @@ class _OfflineVoiceTile extends StatelessWidget {
     required this.status,
     required this.label,
     required this.selected,
+    required this.available,
     required this.onSelect,
     required this.onDownload,
   });
@@ -713,6 +734,10 @@ class _OfflineVoiceTile extends StatelessWidget {
   final DownloadedVoiceStatus status;
   final String label;
   final bool selected;
+
+  /// null = not checked yet, true = HEAD ok, false = not reachable.
+  final bool? available;
+
   final VoidCallback onSelect;
   final VoidCallback onDownload;
 
@@ -777,6 +802,23 @@ class _OfflineVoiceTile extends StatelessWidget {
         );
 
       case NeuralVoiceStatus.notDownloaded:
+        if (available == false) {
+          return ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.offline_pin_outlined),
+            title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: const Text('Not available'),
+            enabled: false,
+          );
+        }
+        if (available == null) {
+          return ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.offline_pin_outlined),
+            title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text('$size • checking availability…'),
+          );
+        }
         return ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.offline_pin_outlined),
