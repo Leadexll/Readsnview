@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/debug_log.dart';
 import '../../core/l10n.dart';
 import '../../core/theme/app_theme.dart';
 import '../../services/cloud_tts_provider.dart';
@@ -129,7 +130,17 @@ Future<void> showUnifiedVoiceSheet(
                       );
                     },
                     onDownload: () async {
-                      await voiceStore.download(spec.id);
+                      try {
+                        await voiceStore.download(spec.id);
+                      } catch (e, st) {
+                        await log.error('voice download failed: $e', st);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Download failed: $e')),
+                          );
+                        }
+                        return;
+                      }
                       if (!context.mounted) return;
                       final sid =
                           TtsService.neuralSidForVoiceId(spec.id);
@@ -147,6 +158,16 @@ Future<void> showUnifiedVoiceSheet(
                       );
                     },
                   ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: Spacing.xs),
+                  child: Text(
+                    'Tamil offline voice: coming soon. '
+                    'Use Google Cloud TTS for Tamil meanwhile.',
+                    style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                ),
 
                 const Divider(),
 

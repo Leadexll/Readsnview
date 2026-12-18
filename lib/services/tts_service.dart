@@ -59,19 +59,16 @@ class TtsService extends ChangeNotifier {
   int _neuralSid = 6;
   String _neuralVoiceId = 'en-us-ryan';
   bool preparing = false;
-  bool get isNeuralConfigured =>
-      _neuralLanguage == 'en' || _neuralLanguage == 'ta';
+  bool get isNeuralConfigured => _neuralLanguage == 'en';
   String? get neuralError => _neural.lastError;
 
   static int neuralSidForVoiceId(String voiceId) {
-    if (voiceId == 'ta-in-rasa') return 0;
     if (voiceId == 'en-gb-northern-male') return 9;
     return 6;
   }
 
   static String neuralVoiceIdFor(String languageCode, int sid) {
     final code = languageSubtag(languageCode);
-    if (code == 'ta') return 'ta-in-rasa';
     if (code == 'en') return sid == 9 ? 'en-gb-northern-male' : 'en-us-ryan';
     return '';
   }
@@ -229,7 +226,7 @@ class TtsService extends ChangeNotifier {
   /// an offline voice fall back to the system engine.
   void configureNeural({required String languageCode, required int sid}) {
     final code = languageSubtag(languageCode);
-    if (code != 'en' && code != 'ta') {
+    if (code != 'en') {
       _neuralLanguage = '';
       _neuralVoiceId = '';
       notifyListeners();

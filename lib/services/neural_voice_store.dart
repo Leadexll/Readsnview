@@ -91,8 +91,12 @@ class NeuralVoiceStore extends ChangeNotifier {
 
   Future<void> download(String voiceId) async {
     final spec = neuralVoiceById(voiceId);
-    if (spec == null) return;
+    if (spec == null) {
+      await log.error('download: unknown voice $voiceId');
+      return;
+    }
     if (_downloading != null) {
+      await log.warn('download: already downloading $_downloading');
       throw StateError(
           'Already downloading $_downloading. Wait for it to finish.');
     }
