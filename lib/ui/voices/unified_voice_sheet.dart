@@ -708,7 +708,7 @@ class _OfflineVoiceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final size = neuralVoiceSizeLabel(spec.onnx.size);
+    final size = neuralVoiceSizeLabel(spec.size);
 
     switch (status.status) {
       case NeuralVoiceStatus.downloading:
