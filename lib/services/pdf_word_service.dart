@@ -2,7 +2,9 @@ import 'dart:ui';
 
 import 'package:pdfrx/pdfrx.dart';
 
+import '../core/debug_log.dart';
 import '../models/word_token.dart';
+import 'tamil_text_diagnostics.dart';
 
 /// Extracts word tokens (text + bounding boxes) from a PDF using its text layer.
 ///
@@ -23,11 +25,20 @@ class PdfWordService {
     final pageText = await page.loadStructuredText(ensureLoaded: true);
     final fullText = pageText.fullText;
     if (fullText.trim().isEmpty) {
+      log.event('pdf', 'page $pageNumber: empty text');
       return PageWords(
         pageNumber: pageNumber,
         words: const [],
         pageSize: Size(page.width, page.height),
       );
+    }
+
+    final preview = TamilTextDiagnostics.preview(fullText);
+    final broken = TamilTextDiagnostics.isLikelyBroken(fullText);
+    if (broken) {
+      log.warn('pdf page $pageNumber: BROKEN Tamil detected "$preview"');
+    } else {
+      log.event('pdf', 'page $pageNumber: "$preview"');
     }
 
     final words = <WordToken>[];
