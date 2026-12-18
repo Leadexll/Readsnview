@@ -111,7 +111,7 @@ Future<void> showUnifiedVoiceSheet(
                   subtitle: l10n.cloudVoiceBundledSectionSubtitle,
                 ),
                 const SizedBox(height: Spacing.sm),
-                _buildOfflineVoices(
+                ..._buildOfflineVoices(
                   context,
                   settings,
                   tts,
