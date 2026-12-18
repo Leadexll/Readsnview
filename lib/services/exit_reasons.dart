@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 
-import 'debug_log.dart';
+import '../core/debug_log.dart';
 
 Future<void> logHistoricalExitReasons() async {
   const channel = MethodChannel('readsnview/system');
