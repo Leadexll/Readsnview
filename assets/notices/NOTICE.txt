@@ -23,4 +23,15 @@ Phonemization
 Text-to-speech runtime
   sherpa-onnx (Apache-2.0), just_audio (MIT), audio_service (MIT).
 
+Offline OCR (scanned / broken-text PDF pages)
+  Engine     : Tesseract OCR, via the tesseract_ocr Flutter plugin
+  Source     : https://github.com/tesseract-ocr/tesseract
+               https://github.com/adaptech-cz/Tesseract4Android (Android port)
+  License    : Apache License 2.0
+  Model      : tam.traineddata (Tamil), from tesseract-ocr/tessdata_best
+  Model src  : https://github.com/tesseract-ocr/tessdata_best
+  Model lic  : Apache License 2.0
+  Note       : The Tamil model is bundled in the APK so offline OCR needs no
+               network access and no API key.
+
 Full license texts are available from the upstream projects above.

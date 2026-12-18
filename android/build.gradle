@@ -2,6 +2,15 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // tesseract_ocr pulls cz.adaptech.tesseract4android from jitpack. The
+        // plugin adds this repo itself, but declaring it here too guarantees
+        // resolution regardless of subproject evaluation order.
+        maven {
+            url 'https://jitpack.io'
+            content {
+                includeGroup 'cz.adaptech.tesseract4android'
+            }
+        }
     }
 }
 

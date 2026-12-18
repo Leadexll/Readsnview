@@ -52,7 +52,7 @@ class PdfWordService {
     if (needsOcr && ocr != null) {
       log.event('pdf',
           'page $pageNumber: OCR fallback (tamil heuristic triggered)');
-      ocrText = await _ocrPage(ocr, page);
+      ocrText = await _ocrPage(ocr, page, pageText: fullText);
     }
 
     if (textLayerEmpty && (ocrText == null || ocrText.isEmpty)) {
@@ -67,8 +67,8 @@ class PdfWordService {
     var sentenceIndex = startSentenceIndex;
     var globalIndex = startIndex;
 
-    final source = (ocrText != null && ocrText.isNotEmpty) ? ocrText : fullText;
-    final usingOcr = identical(source, ocrText);
+    final usingOcr = ocrText != null && ocrText.isNotEmpty;
+    final source = usingOcr ? ocrText! : fullText;
     final regex = RegExp(r'\S+');
     for (final match in regex.allMatches(source)) {
       final start = match.start;
@@ -106,7 +106,14 @@ class PdfWordService {
   }
 
   /// Renders [page] and OCRs it. Returns recognized text or null.
-  static Future<String?> _ocrPage(OcrService ocr, PdfPage page) async {
+  ///
+  /// [pageText] is the page's existing text layer; it tells [OcrService] which
+  /// offline language to use (Tamil vs an unbundled script).
+  static Future<String?> _ocrPage(
+    OcrService ocr,
+    PdfPage page, {
+    String pageText = '',
+  }) async {
     try {
       final image = await page.renderForDisplay(
         width: (page.width * 2).round(),
@@ -120,8 +127,10 @@ class PdfWordService {
         final byteData =
             await image.toByteData(format: ImageByteFormat.png);
         if (byteData == null) return null;
-        final result =
-            await ocr.recognize(imageBytes: byteData.buffer.asUint8List());
+        final result = await ocr.recognize(
+          imageBytes: byteData.buffer.asUint8List(),
+          pageText: pageText,
+        );
         if (result.isSuccessful) {
           log.event('pdf',
               'page ${page.pageNumber}: OCR text=${result.text.length}c (${result.engine})');
