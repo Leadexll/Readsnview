@@ -10,6 +10,7 @@ import 'models/book_format.dart';
 import 'services/audio_handler.dart';
 import 'services/cloud_tts_service.dart';
 import 'services/cloud_voice_settings.dart';
+import 'services/exit_reasons.dart';
 import 'services/neural_voice_store.dart';
 import 'services/settings_controller.dart';
 import 'services/tts_catalog_service.dart';
@@ -32,6 +33,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   initGlobalErrorHandlers();
   await log.info('App starting');
+  logHistoricalExitReasons(); // fire-and-forget, writes to same log
 
   runApp(const _AppShell());
 }

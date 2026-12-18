@@ -15,6 +15,12 @@ class _DebugLogScreenState extends State<DebugLogScreen> {
   String _text = '';
   bool _loading = true;
 
+  static String _last200(String full) {
+    final lines = full.split('\n');
+    if (lines.length <= 200) return full;
+    return lines.sublist(lines.length - 200).join('\n');
+  }
+
   @override
   void initState() {
     super.initState();
@@ -83,6 +89,21 @@ class _DebugLogScreenState extends State<DebugLogScreen> {
                                 },
                                 icon: const Icon(Icons.copy, size: 18),
                                 label: const Text('Copy All'),
+                              ),
+                            ),
+                            const SizedBox(width: Spacing.sm),
+                            Expanded(
+                              child: FilledButton.tonalIcon(
+                                onPressed: () {
+                                  Clipboard.setData(ClipboardData(
+                                      text: _last200(_text)));
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                        content: Text('Last 200 lines copied')),
+                                  );
+                                },
+                                icon: const Icon(Icons.copy, size: 18),
+                                label: const Text('Last 200'),
                               ),
                             ),
                             const SizedBox(width: Spacing.sm),

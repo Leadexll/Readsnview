@@ -1,9 +1,12 @@
 package com.readsnview.app
 
+import android.app.ActivityManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
+import androidx.annotation.RequiresApi
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -19,6 +22,7 @@ class MainActivity : AudioServiceActivity() {
                     "openInstallVoiceData" -> result.success(openInstallVoiceData())
                     "openTtsSettings" -> result.success(openTtsSettings())
                     "openSystemSettings" -> result.success(openSystemSettings())
+                    "getHistoricalExitReasons" -> result.success(getHistoricalExitReasons())
                     else -> result.notImplemented()
                 }
             }
@@ -61,5 +65,30 @@ class MainActivity : AudioServiceActivity() {
 
     private fun openSystemSettings(): String {
         return if (launch(Intent(Settings.ACTION_SETTINGS))) "settings" else "unavailable"
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun getHistoricalExitReasons(): List<Map<String, String>> {
+        val am = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+        val reasons = mutableListOf<Map<String, String>>()
+        try {
+            val list = am.getHistoricalProcessExitReasons(null, 0, 5)
+            for (info in list) {
+                reasons.add(mapOf(
+                    "pid" to info.pid.toString(),
+                    "processName" to (info.processName ?: "unknown"),
+                    "reason" to info.reason.toString(),
+                    "description" to (info.description ?: ""),
+                    "status" to info.status.toString(),
+                    "importance" to info.importance.toString(),
+                    "timestamp" to (if (info.timestamp > 0) info.timestamp.toString() else "0")
+                ))
+            }
+        } catch (e: Exception) {
+            reasons.add(mapOf(
+                "error" to e.toString()
+            ))
+        }
+        return reasons
     }
 }
