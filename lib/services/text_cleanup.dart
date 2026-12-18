@@ -44,10 +44,10 @@ class TextCleanup {
   static String clean(String input) {
     if (input.isEmpty) return input;
     var text = unorm.nfc(input);
-    text = _lineEnding.replaceAll(text, ' ');
-    text = _repeatedSpace.replaceAll(text, ' ');
-    text = _bracketJunk.replaceAll(text, '');
-    text = _leadingJunk.replaceAll(text, '');
+    text = text.replaceAll(_lineEnding, ' ');
+    text = text.replaceAll(_repeatedSpace, ' ');
+    text = text.replaceAll(_bracketJunk, '');
+    text = text.replaceAll(_leadingJunk, '');
     for (final phrase in junkPhrases) {
       text = _removePhrase(text, phrase);
     }
