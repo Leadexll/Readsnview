@@ -67,14 +67,14 @@ class TtsService extends ChangeNotifier {
   static String neuralVoiceIdFor(String languageCode, int sid) {
     return switch (languageSubtag(languageCode)) {
       'ta' => 'ta-in-rasa',
-      'en' => sid == 9 ? 'en-gb-northern-male' : 'en-us-ryan',
+      'en' => sid == 9 ? 'en-us-lessac' : 'en-us-ryan',
       _ => '',
     };
   }
 
   static int neuralSidForVoiceId(String voiceId) {
     if (voiceId == 'ta-in-rasa') return 0;
-    if (voiceId == 'en-gb-northern-male') return 9;
+    if (voiceId == 'en-us-lessac') return 9;
     return 6;
   }
 

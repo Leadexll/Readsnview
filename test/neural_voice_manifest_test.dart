@@ -7,7 +7,7 @@ void main() {
       final ids = neuralVoiceManifest.map((s) => s.id).toSet();
       expect(ids, containsAll(<String>[
         'en-us-ryan',
-        'en-gb-northern-male',
+        'en-us-lessac',
         'ta-in-rasa',
       ]));
       for (final spec in neuralVoiceManifest) {
@@ -21,7 +21,7 @@ void main() {
     test('english voices map to espeak voices and en language', () {
       final m = neuralVoiceManifest.where((s) => s.language == 'en').toList();
       expect(m.map((s) => s.piperVoice),
-          containsAll(<String>['en-us', 'en-gb-x-rp']));
+          containsAll(<String>['en-us']));
     });
   });
 

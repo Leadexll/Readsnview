@@ -316,7 +316,7 @@ void _neuralWorkerMain(List<Object?> args) {
                 model: fileMap['model']!,
                 tokens: fileMap['tokens']!,
               ),
-              numThreads: 1,
+              numThreads: 0,
             ),
             maxNumSentences: 1,
           ),

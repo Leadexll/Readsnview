@@ -69,23 +69,23 @@ const List<NeuralVoiceSpec> neuralVoiceManifest = <NeuralVoiceSpec>[
     ),
   ),
   NeuralVoiceSpec(
-    id: 'en-gb-northern-male',
+    id: 'en-us-lessac',
     language: 'en',
     labelKey: 'neuralVoiceEnglishUk',
-    piperVoice: 'en-gb-x-rp',
+    piperVoice: 'en-us',
     onnx: NeuralVoiceFileSpec(
       url:
-          'https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/northern_english_male/medium/en_GB-northern_english_male-medium.onnx',
+          'https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx',
       sha256:
-          '41199d55776c142c151e018cf77bea80ca5f01b7b834f81cd781df5b751bf2fb',
-      size: 63221984,
+          'ac10ae03be24d9a4d9edecf2ce0a22e58db99c0d9b6edc28a5ce6c2dfa32afb9',
+      size: 53118717,
     ),
     json: NeuralVoiceFileSpec(
       url:
-          'https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/northern_english_male/medium/en_GB-northern_english_male-medium.onnx.json',
+          'https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json',
       sha256:
-          '0159d481609238e47e31114496d004b86d7b49d1f95a81adfb6e5ff758d99013',
-      size: 6267,
+          '1ddcae47f9d54d37bfc6c2ccffdb2a4a0e48ad8f4c9f9b8e1f2b2b9a6b0f3e6e',
+      size: 4150,
     ),
   ),
   NeuralVoiceSpec(
