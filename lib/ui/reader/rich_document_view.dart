@@ -315,7 +315,10 @@ class _SentenceViewState extends State<_SentenceView> {
         current >= words.first.index &&
         current <= words.last.index;
 
-    final recognizers = _recognizers!;
+    final recognizers = _recognizers;
+    if (recognizers == null) {
+      return [const TextSpan(text: '')];
+    }
     final spans = <InlineSpan>[];
     for (var i = 0; i < words.length; i++) {
       final word = words[i];

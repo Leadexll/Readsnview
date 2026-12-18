@@ -63,6 +63,7 @@ class ErrorOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Stack(
+      textDirection: TextDirection.ltr,
       children: [
         child,
         ValueListenableBuilder<ErrorDisplayInfo?>(
