@@ -166,6 +166,7 @@ class OcrService {
     required String pageText,
     required String ocrText,
   }) {
+    if (ocrText.trim().isEmpty) return false;
     if (TamilTextHeuristics.countTamilLetters(pageText) >= _tamilConfident) {
       return true;
     }
