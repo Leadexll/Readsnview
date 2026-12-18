@@ -24,6 +24,7 @@ import '../../services/document_tokenizer.dart';
 import '../voices/unified_voice_sheet.dart';
 import '../voices/voice_install_sheet.dart';
 import '../voices/voice_picker_sheet.dart';
+import 'plain_text_reader.dart';
 import 'reader_controller.dart';
 import 'reader_controls.dart';
 import 'rich_document_view.dart';
@@ -586,6 +587,14 @@ class _ReaderScreenState extends State<ReaderScreen>
               ),
             ),
           )
+            else if (settings.useSafeReader)
+              PlainTextReader(
+                blocks: _textBlocks,
+                words: _reader.words,
+                currentWordIndex: _reader.currentWordIndex,
+                title: widget.book.title,
+                onWordTap: _onTextWordTap,
+              )
             else
               RichDocumentView(
                 blocks: _textBlocks,

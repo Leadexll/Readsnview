@@ -27,6 +27,16 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Generate signing keystore
+        run: |
+          keytool -genkey -v \
+            -keystore android/app/readsnview.jks \
+            -alias readsnview \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass readsnview -keypass readsnview \
+            -dname "CN=ReadsnView, OU=Dev, O=ReadsnView, L=Unknown, ST=Unknown, C=IN" \
+            -noprompt
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:

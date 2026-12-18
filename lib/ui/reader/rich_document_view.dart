@@ -341,6 +341,8 @@ class _SentenceViewState extends State<_SentenceView> {
 
   @override
   Widget build(BuildContext context) {
+    _ensureRecognizers();
+
     final needsRebuild = _spans == null ||
         !identical(_builtWords, widget.words) ||
         _builtCurrentWordIndex != widget.currentWordIndex ||

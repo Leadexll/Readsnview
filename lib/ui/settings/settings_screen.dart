@@ -28,6 +28,13 @@ class SettingsScreen extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: Spacing.xl),
         children: [
           _SectionHeader(title: l10n.readingSection),
+          SwitchListTile(
+            title: const Text('Safe reader'),
+            subtitle: const Text(
+                'Plain text fallback for EPUB, DOCX, TXT, HTML and MOBI'),
+            value: settings.useSafeReader,
+            onChanged: (v) => settings.setUseSafeReader(v),
+          ),
           ListTile(
             leading: const Icon(Icons.record_voice_over_outlined),
             title: Text(l10n.phoneVoicesTile),

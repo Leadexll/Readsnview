@@ -56,6 +56,7 @@ class SettingsController extends ChangeNotifier {
   static const String _themeModeKey = 'theme_mode';
   static const String _neuralVoiceSidsKey = 'neural_voice_sids';
   static const String _cloudVoicesKey = 'cloud_voices';
+  static const String _safeReaderKey = 'safe_reader';
   static const int _maxRecentLanguages = 8;
 
   SharedPreferences? _prefs;
@@ -63,6 +64,7 @@ class SettingsController extends ChangeNotifier {
   String _appLocale = '';
   AppThemeMode _themeMode = AppThemeMode.light;
   bool _onboardingSeen = false;
+  bool _safeReader = true;
   final List<String> _recentLanguages = [];
   final Set<String> _dismissedBanners = {};
   final Map<String, VoiceChoice> _choices = {};
@@ -110,9 +112,21 @@ class SettingsController extends ChangeNotifier {
   List<String> get recentLanguages =>
       List<String>.unmodifiable(_recentLanguages);
 
+  bool get useSafeReader => _safeReader;
+
+  Future<void> setUseSafeReader(bool value) async {
+    if (_safeReader == value) return;
+    _safeReader = value;
+    final prefs = _prefs;
+    if (prefs != null) await prefs.setBool(_safeReaderKey, value);
+    notifyListeners();
+  }
+
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     _prefs = prefs;
+
+    _safeReader = prefs.getBool(_safeReaderKey) ?? true;
 
     _appLocale = prefs.getString(_appLocaleKey) ?? '';
     final storedTheme = prefs.getString(_themeModeKey);
