@@ -1,54 +1,66 @@
 # ReadsnView — Plan
 
-Detailed work order. Status as of `4cbb905` (Phase A complete, CI green).
+Detailed work order. Status as of `ca05438` / `ae19596` (voice hardening + new
+offline voice loop).
 
-## Phase A — Voice repair ✅ DONE (`4cbb905`)
-- Rewrote `unified_voice_sheet.dart` clean: Google Cloud voices (searchable
-  language dropdown + searchable voice list, type/gender labels), offline
-  (en/ta) section, system section; single active source per language.
-- `TtsService`: injected `CloudTtsService`, `updateCloudApiKey()`,
-  `listCloudVoices()`, `_cloudLocale`; `_playCloud` now uses the live service
-  (cloud actually plays, all languages).
-- `CloudTtsService`/provider: `listVoices` fetches all + prefix filter; removed
-  invalid self-export.
-- `SettingsController`: cloud voice = `{voice, locale}` per language.
-- Reader applies cloud → neural → system on open; `_pickVoice` always opens the
-  unified sheet.
+## Done & verified
+- **Loading screen** — `runApp()` fires immediately; each init step
+  (database/settings/cloud keys/audio/voice store/TTS engine/catalog) runs
+  after first frame with 5s timeout + try/catch. No more black screens.
+- **Global error capture** — `runZonedGuarded`, `FlutterError.onError`,
+  `PlatformDispatcher.onError` → non-blocking banner + debug log + Copy.
+- **Offline voices = sherpa-onnx pre-converted Piper tar.bz2** (was crashing
+  raw Piper): en-us-ryan (sid 6), en-gb-northern-male (sid 9). Download-once,
+  background-isolate extraction, HEAD availability check.
+- **Playback queue** — sentence-boundary chunks (200–400 chars), neural
+  prefetch, wait for real `just_audio` completion, debounce, jumpToWord restart.
+- **Google Cloud voices** — real `GET /v1/voices`, search + quality grouping +
+  sample button. Works on device.
+- **Debug log + historical exit reasons** — Settings > Debug log, library app
+  bar bug icon, 12-frame stacks.
+- Non-PDF safe reader (`PlainTextReader`) + `RichDocumentView` `_ensureRecognizers()` fix.
+- Deterministic CI signing keystore (fixes "app not installed" on update).
 
-## Phase B — Cloud voices polish (in progress)
-- [x] Real `GET /v1/voices` list + searchable UI (done in Phase A).
-- [ ] Cache the voices list (prefs, ~24 h) so the sheet opens instantly.
-- [ ] Localize new strings (search hints are hardcoded English) → ARB en + ta.
-- [ ] "Test voice" button per cloud voice (short `synthesize` sample).
+## Open work
+
+### 0. Verify `ae19596` CI green
+HEAD availability check + error overlay Directionality fix were just pushed.
+`gh run list --limit 1` → confirm success before continuing.
+
+### 1. Tamil offline voice (blocked on public asset)
+- Converted `vits-piper-ta_IN-rasa_female-medium.tar.bz2` (~59 MB) was created
+  by `convert_tamil_voice.yml` and published to Release `tts-voices`, but the
+  repo is **private** → app HEAD/download returns **404** (GitHub hides private
+  content). `ta-in-rasa` is currently REMOVED from the catalog; UI shows
+  "coming soon, use Google Cloud Tamil".
+- When to add back (`neural_voice_manifest.dart` + `tts_service.dart` sid 0 +
+  `reader_screen` `_isNeuralLanguage('ta')` + test): only once the asset URL
+  returns 200 to anonymous HEAD. Options: make repo public, or host the tar.bz2
+  on HuggingFace/public URL and update `size` from `Content-Length`.
+
+### 2. Phase B+ — Cloud polish
+- [ ] Cache `voices.list` (prefs ~24 h) so the sheet opens instantly.
+- [ ] Localize remaining hardcoded strings (search hints, "Checking…",
+  "Not available", "Debug log", "Safe reader") → ARB en + ta.
 - [ ] Quota/usage note in the cloud section.
 
-## Phase C — Offline voices: download on first use (NEXT)
-Remove bundled ~200 MB; download English + Tamil neural models at runtime.
-- [ ] `lib/services/neural_voice_manifest.dart`: per-voice
-  `{id, language, files:[{url, sha256, size}]}`.
-  - English K/kokoro: `model.int8.onnx` (134 MB) + `voices.bin` + `tokens.txt`
-    (downloaded once; Michael us sid 6, George uk sid 9 share it).
-  - Tamil: `ta_IN-rasa_female-medium.onnx` (64 MB) + `tokens.txt`.
-  - SHAs from the deleted `tool/fetch_tts_models.sh` (Kokoro model
-    `e0530c…`, voices `a372c6…`, tokens `4f31c7…`; Tamil onnx `1befd7…`).
-- [ ] `NeuralVoiceDownloadController`: notDownloaded → downloading(progress) →
-  downloaded/failed; `.part` + SHA-256 verify + rename; delete().
-- [ ] `NeuralTtsEngine`: drop `_copyBundledModels`; require files present.
-- [ ] pubspec: remove `assets/tts/`; CI: remove fetch/cache-model steps.
-- [ ] Sheet offline section: Download (progress) / Test / Use.
-- [ ] Settings: "Voice downloads" (list + delete + size).
-- [ ] CI back to universal `flutter build apk --release`.
-
-## Phase D — Selection consistency
-- [ ] Reader + playback stay single-source (offline only if downloaded).
+### 3. Phase D — selection & management
+- [ ] Settings "Manage voice downloads" (list, size, delete) — delete() exists
+  in the store, UI not wired.
 - [ ] Active-source badge in reader app bar (nice-to-have).
 
-## Phase E — Polish / release
-- [ ] l10n sweep en + ta; `NOTICE.txt` (runtime downloads licensing).
-- [ ] Universal APK, tag release. **Rotate the shared GitHub PAT.**
+### 4. Phase E — polish / release
+- [ ] l10n sweep en + ta.
+- [ ] `assets/notices/NOTICE.txt`: runtime downloads (Piper CC-BY-4.0 incl.
+  AI4Bharat Rasa, piper_phonemize/eSpeak GPL-3.0, sherpa-onnx Apache-2.0,
+  system TTS).
+- [ ] Universal APK already; tag a release.
+- [ ] Replace the deterministic keystore with a committed fixed key stored in
+  GitHub **secrets** if better control is desired. **Rotate the shared PAT.**
 
 ## Verification loop
 No local Flutter → push and check CI
 (`flutter analyze --no-fatal-infos --no-fatal-warnings` → `flutter test` →
-`flutter build apk --release --target-platform android-arm64`).
-Push via: `git push https://x-access-token:<PAT>@github.com/Leadexll/Readsnview.git main`.
+`flutter build apk --release`). Analyze fails in ~2 min — use it before
+spending time anywhere else. Push via:
+`git push https://x-access-token:<PAT>@github.com/Leadexll/Readsnview.git main`.

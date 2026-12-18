@@ -1,93 +1,90 @@
 # ReadsnView — Handover (continue here)
 
-Snapshosed at commit `4cbb905` (Voice repair + searchable Google Cloud voices).
-Use this file to resume work in a fresh tab/session.
+Snapshot at commit `ca05438` + uncommitted work (HEAD availability check,
+Directionality fix). Use this file to resume in a fresh tab/session.
 
 ## Project
 Native Android reading app (Flutter) that reads PDF/EPUB/TXT/HTML/DOCX/MOBI
-aloud **with word-by-word highlighting**. Sideloaded APK, offline-first but with
+aloud **with word-by-word highlighting**. Sideloaded APK, offline-first with
 optional Google Cloud TTS (BYOK).
 
-- Repo: `github.com/Leadexll/Readsnview.git` (private), branch `main`
+- Repo: `github.com/Leadexll/Readsnview.git` (**PRIVATE**), branch `main`
 - App id: `com.readsnview.app`, minSdk 26, compileSdk 37
 - Locales: English (`lib/l10n/app_en.arb`) + Tamil (`app_ta.arb`)
-- **No local Flutter toolchain** (aarch64 PRoot) → **CI is the only verifier**.
-  `flutter analyze --no-fatal-infos --no-fatal-warnings` then `flutter test`
-  then `flutter build apk --release --target-platform android-arm64`.
+- **No local Flutter toolchain** (aarch64 PRoot) → **CI is the only verifier**:
+  `flutter analyze --no-fatal-infos --no-fatal-warnings` → `flutter test` →
+  `flutter build apk --release` (universal). Analyze fails fast (~2 min).
 
 ## Where things stand
-- Last green build: `2a54b90` (arm64 APK, 211 MB, voices bundled).
-- Current `main` = `4cbb905` (just pushed, **CI in progress**). It fixes the
-  broken voice sheet + adds searchable Google Cloud voices + real cloud playback.
-  **Verify CI is green before continuing Phase C.**
+- All recent pushes verified green. Last commit: `ca05438` (hide Tamil voice +
+  null-safe download). Newer uncommitted: HEAD availability check + error
+  overlay Directionality fix (`ae19596` pushed as of this write; verify).
+- Device (Vivo) now runs builds fine: **loading screen → library → reader →
+  cloud playback works**. Non-PDF formats render; errors surface on-screen.
+- Fixed over the session: black screen/ANR via loading screen + per-step
+  timeouts; Stack/Directionality root crash; neural worker native crash
+  (switched to sherpa-onnx **pre-converted** Piper models); playback stutter
+  (chunked queue + wait-for-real-completion); word-tap jump; voice download
+  ANR (background-isolate extraction); debug log + exit reasons.
 
-## Voice architecture (intended end state)
-Three sources per language, **exactly one active**:
-1. **Google Cloud TTS (any language)** — BYOK API key, real `GET /v1/voices`
-   list (all ~380 voices / ~57 languages), searchable language dropdown +
-   searchable voices, type labels (Chirp3-HD / WaveNet / Neural2 / Studio /
-   Standard / Custom), cached. Free tier ≈ 1M Neural2 chars/month.
-2. **Offline neural (English + Tamil only)** — Kokoro (Michael US sid 6,
-   George UK sid 9, ONE model download) + Piper Tamil (Rasa sid 0). **Planned:
-   download on first use, NOT bundled** (APK should shrink to ~60–90 MB).
-3. **System voices** — existing `TtsCatalogService`/`flutter_tts` fallback.
+## Voice architecture (current)
+- **Google Cloud TTS (any language)** — BYOK key, real `GET /v1/voices` list,
+  searchable language dropdown + voices grouped by quality, play-sample button,
+  `X-Android-Package` header, Test-key auto-saves. **Works on device.**
+- **Offline neural (English only today)** — **sherpa-onnx pre-converted Piper
+  tar.bz2**, downloaded on first use into `support/tts_models/<id>/`:
+  - `en-us-ryan` → `vits-piper-en_US-ryan-medium-int8.tar.bz2` (~22 MB), espeak `en-us`, sid 6
+  - `en-gb-northern-male` → `vits-piper-en_GB-northern_english_male-medium.tar.bz2` (~58 MB), espeak `en-gb-x-rp`, sid 9
+  - `ta-in-rasa` **HIDDEN** — converted package exists only on a private GitHub
+    Release (`tts-voices`), which returns 404 to the unauthenticated app. Do not
+    re-add until the asset URL returns 200.
+- **System voices** — `TtsCatalogService`/`flutter_tts` fallback.
 
-User decisions (locked):
-- Offline voices **download on first use**; clearly say English + Tamil can be
-  downloaded for offline reading; all other languages via Google Cloud free key.
-- English + Tamil ALSO available from the Google API key (cloud section covers
-  them too).
-- Universal APK preferred once models leave the build; keep system voices as a
-  fallback option.
-- Google voices must be searchable (done in `4cbb905`).
-- ~200 MB total on-device download is fine.
+## Key files
+- `lib/services/neural_voice_manifest.dart` — `NeuralVoiceSpec` catalog
+  (`vits-piper-*` tar.bz2 URLs + size). Currently en-us-ryan + en-gb-northern-male.
+- `lib/services/neural_voice_store.dart` — download: streams to temp file,
+  **extracts in `Isolate.run`** (no ANR), `Content-Length` progress, single
+  download guard `_downloading`, HEAD availability cache
+  (`getVoiceAvailable`/`checkVoiceAvailable`/`refreshAvailable`).
+- `lib/services/neural_tts_engine.dart` — sherpa_onnx VITS worker isolate,
+  per-voice engines keyed by voice id, sync file logging before every native
+  call (so a native crash shows the last step), `_playAndWait` for real
+  `ProcessingState.completed`.
+- `lib/services/tts_service.dart` — router `play()` → cloud/neural/system;
+  chunked queue `_buildChunks` (sentence-boundary 200–400 chars), neural
+  prefetch, `_playLock` debounce, `jumpToWord` restart, per-chunk logging
+  (text length / synth ms / duration / gap).
+- `lib/ui/voices/unified_voice_sheet.dart` — cloud search + offline tiles
+  (Download only when HEAD ok) + system.
+- `lib/ui/reader/reader_screen.dart` — PDF/text/TXT reader; safe-reader switch;
+  tap→jump. `rich_document_view.dart` + `plain_text_reader.dart` (safe, default.
+  `rich_document_view` blank was fixed by calling `_ensureRecognizers()`).
+- `lib/ui/errors/error_overlay.dart` — global error handler (`runZonedGuarded`,
+  `FlutterError.onError`, `PlatformDispatcher.onError`), non-blocking banner,
+  Copy button, writes to debug log. **Above `MaterialApp`, needs
+  `Directionality(ltr)` + `ScaffoldMessenger.maybeOf`.**
+- `lib/core/debug_log.dart` — file-backed logger, 12-frame stack truncation.
+- `lib/services/exit_reasons.dart` + `android/.../MainActivity.kt` — reads
+  `ActivityManager.getHistoricalProcessExitReasons` at startup into the log.
+- `lib/ui/settings/debug_log_screen.dart` — Debug Log screen (Copy All / Last 50 /
+  Clear), reachable from library app bar (bug icon) and Settings.
+- `.github/workflows/build.yml` — free disk, generate keystore deterministically
+  (`keytool` fixed params → same signature every run, so updates install over
+  each other), universal build, artifact `readsnview-release-apk`.
+- `.github/workflows/convert_tamil_voice.yml` — workflow_dispatch: converts a
+  raw Piper model via `tool/convert_piper_voice.py` (adds sherpa metadata,
+  generates tokens.txt, tar.bz2), publishes to Release `tts-voices`. Asset is
+  **not downloadable by the app while the repo is private**.
 
-## Files that matter
-- `lib/ui/voices/unified_voice_sheet.dart` — voice picker (cloud search /
-  offline / system). Just rewritten clean.
-- `lib/services/tts_service.dart` — playback router: `play()` → cloud
-  (`isCloudConfigured`) → neural (`isNeuralConfigured`) → system. Cloud now
-  stores `_cloudLocale` and plays via injected `CloudTtsService`.
-- `lib/services/cloud_tts_provider.dart` — `GoogleCloudTtsProvider`
-  (`listVoices` fetches all + prefix filter; `synthesize`), `CloudVoice`,
-  `CloudTtsException`.
-- `lib/services/cloud_tts_service.dart` — provider registry + `listVoices`.
-- `lib/services/cloud_voice_settings.dart` — secure API-key storage.
-- `lib/services/settings_controller.dart` — per-language cloud voice
-  (`{voice, locale}` JSON) + neural sid; `selectedCloudVoiceFor`,
-  `cloudVoiceLocaleFor`, `isUsingCloudVoice`, `setCloudVoiceFor`, etc.
-- `lib/services/neural_tts_engine.dart` — Kokoro/Piper via sherpa_onnx isolate;
-  currently `_copyBundledModels` (assets) → **Phase C replaces with runtime
-  download** (models at `support/tts_models/kokoro|ta/...`).
-- `lib/services/neural_tts_engine.dart` pins model names; URLs/SHAs were in
-  `tool/fetch_tts_models.sh` + `tool/piper_tokens.py` (deleted in `4cbb905`? —
-  verify; SHAs: Kokoro archive
-  `c9f0dd…`, model `e0530c…`, voices `a372c6…`, tokens `4f31c7…`; Tamil onnx
-  `1befd7…`, json `e49a5f…`).
-- `lib/ui/reader/reader_screen.dart` — `_detectAndApplyVoice` applies
-  cloud→neural→system; `_pickVoice` always opens the unified sheet.
-- `lib/services/tts_catalog_service.dart` / `tts_catalog.dart` — system voices.
-- `lib/models/content_block.dart`, `lib/services/document_parser.dart`,
-  `lib/services/{epub,docx,html,mobi,txt}_parser.dart`,
-  `lib/services/document_tokenizer.dart` — multi-format reading (PDF via
-  pdfrx in `reader_screen`; text formats via `RichDocumentView`).
-
-## Remaining phases (see future plan.md)
-- **C: offline download-on-first-use.** Remove bundled assets
-  (`assets/tts/`, pubspec assets, CI fetch steps, `_copyBundledModels`); add a
-  per-voice downloader (URL/SHA/size manifest, progress bar, SHA-256 verify,
-  delete-to-free-space, Test voice). Clear copy: "Download neural AI voice for
-  offline reading (N MB)". Google Cloud key still optional.
-- **B (partially done):** voices.list is live + searchable in `4cbb905`;
-  still to do: cache the list, error strings localized, quotas note.
-- **D:** ensure reader apply/select stays single-source (mostly done in
-  `4cbb905`); add settings "manage voice downloads / free space".
-- **E:** l10n for new strings (search hints currently hardcoded English),
-  NOTICE.txt updates, universal APK build, update docs.
+## Immediate TODO (see future plan.md)
+1. Uncommitted work `ae19596` — make sure CI green.
+2. Decide the public hosting for the Tamil voice asset, or keep it hidden
+   ("coming soon" + Cloud Tamil note already in UI).
+3. Optional: make `flutter pub get && flutter analyze` feasible locally, else
+   rely on CI analyze for fast feedback.
 
 ## Build/CI
-- `.github/workflows/build.yml` — free-disk step, then pub/gen-l10n/analyze/
-  test/build arm64/upload. Artifact `readsnview-release-apk-arm64`.
-- Push with the GitHub PAT (`workflow` scope) via
+- Push with GitHub PAT:
   `git push https://x-access-token:<PAT>@github.com/Leadexll/Readsnview.git main`.
-  **The user already shared one PAT in chat — tell them to rotate it.**
+  **The user shared a PAT in chat twice — tell them to rotate it.**
