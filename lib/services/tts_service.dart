@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../core/debug_log.dart';
 import '../models/word_token.dart';
 import 'audio_handler.dart';
 import 'cloud_tts_service.dart';
@@ -111,19 +112,23 @@ class TtsService extends ChangeNotifier {
   }
 
   Future<void> init() async {
+    await log.event('tts', 'init start');
     try {
       await _tts.awaitSpeakCompletion(true);
     } catch (e) {
+      await log.error('tts awaitSpeakCompletion failed: $e');
       _emitPlaybackError('awaitSpeakCompletion failed: $e');
     }
     try {
       await _tts.setSpeechRate(0.5);
     } catch (e) {
+      await log.error('tts setSpeechRate failed: $e');
       _emitPlaybackError('setSpeechRate failed: $e');
     }
     try {
       await _tts.setPitch(1.0);
     } catch (e) {
+      await log.error('tts setPitch failed: $e');
       _emitPlaybackError('setPitch failed: $e');
     }
 
@@ -380,6 +385,8 @@ class TtsService extends ChangeNotifier {
     _hasWordProgress = false;
     _setState(TtsState.playing);
     _updateMediaSession();
+
+    await log.event('tts', 'play session=$session cloud=$isCloudConfigured neural=$isNeuralConfigured words=${_words.length}');
 
     if (isCloudConfigured) {
       await _playCloud(session);
@@ -658,6 +665,23 @@ class TtsService extends ChangeNotifier {
   }
 
   Future<void> _speakSystemLoop(int session) async {
+    // Ensure flutter_tts has a language set; without it, speak() returns
+    // instantly and the highlight flies through all words silently.
+    try {
+      final voices = await _tts.getVoices;
+      if (voices is List && voices.isNotEmpty) {
+        final first = voices.first;
+        if (first is Map) {
+          final lang = first['locale'] ?? first['language'] ?? 'en-US';
+          if (lang is String && lang.isNotEmpty) {
+            await _tts.setLanguage(lang);
+          }
+        }
+      }
+    } catch (_) {}
+
+    await log.event('tts', 'system loop start, words=${_words.length}');
+
     while (session == _session &&
         _state == TtsState.playing &&
         _currentWordIndex < _words.length) {
@@ -670,7 +694,16 @@ class TtsService extends ChangeNotifier {
 
       try {
         await _tts.speak(utterance);
+        // If speak returned without any progress events, the TTS engine
+        // may not be installed for this language. Add a grace period
+        // so the fallback timer can drive highlights instead of racing.
+        if (!_hasWordProgress) {
+          await Future<void>.delayed(
+            Duration(milliseconds: (utterance.length * 60 / _uiSpeed).round().clamp(500, 15000)),
+          );
+        }
       } catch (e) {
+        await log.error('tts speak failed: $e');
         _emitPlaybackError('System voice speak failed: $e');
         _fallbackTimer?.cancel();
         if (session == _session) _setState(TtsState.stopped);

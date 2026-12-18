@@ -1,11 +1,10 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
 
+import '../../core/debug_log.dart';
 import '../../core/theme/app_theme.dart';
 
 class ErrorDisplayInfo {
@@ -25,14 +24,6 @@ class ErrorDisplayInfo {
 final ValueNotifier<ErrorDisplayInfo?> currentError =
     ValueNotifier<ErrorDisplayInfo?>(null);
 
-Future<void> _appendToFile(String text) async {
-  try {
-    final dir = await getApplicationSupportDirectory();
-    final file = File('${dir.path}/crash.log');
-    await file.writeAsString('$text\n', mode: FileMode.append);
-  } catch (_) {}
-}
-
 void reportError(
   Object error,
   StackTrace? stack, {
@@ -40,7 +31,6 @@ void reportError(
 }) {
   final message = '$error';
   final trace = stack?.toString() ?? '';
-  debugPrint('[$source] $message\n$trace');
   final info = ErrorDisplayInfo(
     error: message,
     stackTrace: trace,
@@ -48,9 +38,7 @@ void reportError(
     timestamp: DateTime.now(),
   );
   currentError.value = info;
-  _appendToFile(
-    '${info.timestamp.toIso8601String()} [$source] $message\n$trace\n---',
-  );
+  log.error('[$source] $message', stack);
 }
 
 void initGlobalErrorHandlers() {
@@ -59,13 +47,11 @@ void initGlobalErrorHandlers() {
     return true;
   };
 
-  // Only log Flutter framework errors to file — never show the overlay for
-  // non-fatal build/layout warnings, which would block all touch input.
   FlutterError.onError = (FlutterErrorDetails details) {
     FlutterError.presentError(details);
-    _appendToFile(
-      '${DateTime.now().toIso8601String()} [flutter] ${details.exception}\n'
-      '${details.stack ?? StackTrace.current}\n---\n',
+    log.error(
+      '[flutter] ${details.exception}',
+      details.stack ?? StackTrace.current,
     );
   };
 }

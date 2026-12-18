@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'core/debug_log.dart';
 import 'data/book_repository.dart';
 import 'l10n/gen/app_localizations.dart';
 import 'models/book_format.dart';
@@ -30,6 +31,7 @@ final ValueNotifier<List<InitStep>> _initSteps =
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   initGlobalErrorHandlers();
+  await log.info('App starting');
 
   runApp(const _AppShell());
 }
@@ -64,11 +66,11 @@ class _AppShellState extends State<_AppShell> {
     _ttsService = TtsService(audioHandler: _audioHandler);
     _catalogService = TtsCatalogService(ttsService: _ttsService);
 
-    // Init after the first frame so the loading screen is visible.
     WidgetsBinding.instance.addPostFrameCallback((_) => _startInit());
   }
 
   Future<void> _startInit() async {
+    await log.event('init', 'start');
     registerParserFactory(BookFormat.epub, const EpubParserFactory());
     registerParserFactory(BookFormat.txt, const TxtParserFactory());
     registerParserFactory(BookFormat.docx, const DocxParserFactory());
@@ -87,64 +89,68 @@ class _AppShellState extends State<_AppShell> {
 
     _initSteps.value = steps.map((n) => InitStep(n)).toList();
 
-    // 1. Database
-    await _runStep(0, () async {
+    await _runStep(0, 'Database', () async {
       await _repository.init().timeout(const Duration(seconds: 5));
+      await log.event('init', 'database ok');
     });
 
-    // 2. Settings
-    await _runStep(1, () async {
+    await _runStep(1, 'Settings', () async {
       await _settings.init().timeout(const Duration(seconds: 5));
+      await log.event('init', 'settings ok');
     });
 
-    // 3. Cloud keys
-    await _runStep(2, () async {
+    await _runStep(2, 'Cloud keys', () async {
       await _cloudVoiceSettings.init().timeout(const Duration(seconds: 5));
       _cloudTtsService = CloudTtsService(
         googleApiKey: _cloudVoiceSettings.googleApiKey,
       );
+      await log.event('init',
+          'cloud keys ok (key=${_cloudVoiceSettings.googleApiKey != null ? 'present' : 'none'})');
     });
 
-    // 4. Audio service
-    await _runStep(3, () async {
+    await _runStep(3, 'Audio service', () async {
       _audioHandler =
           await initAudioService().timeout(const Duration(seconds: 5));
+      await log.event('init', 'audio ok');
     });
 
-    // 5. Voice store
-    await _runStep(4, () async {
+    await _runStep(4, 'Voice store', () async {
       _neuralVoiceStore = NeuralVoiceStore();
       await _neuralVoiceStore.refreshStatus().timeout(const Duration(seconds: 5));
+      await log.event('init', 'voice store ok');
     });
 
-    // 6. TTS engine
-    await _runStep(5, () async {
+    await _runStep(5, 'TTS engine', () async {
       _ttsService = TtsService(
         audioHandler: _audioHandler,
         cloudTts: _cloudTtsService,
         voiceStore: _neuralVoiceStore,
       );
       await _ttsService.init().timeout(const Duration(seconds: 10));
+      await log.event('init', 'tts ok');
     });
 
-    // 7. Voice catalog
-    await _runStep(6, () async {
+    await _runStep(6, 'Voice catalog', () async {
       _catalogService = TtsCatalogService(ttsService: _ttsService);
       await _catalogService.refresh().timeout(const Duration(seconds: 5));
+      await log.event('init', 'catalog ok (${_catalogService.catalog.languages.length} langs)');
     });
 
+    await log.event('init', 'all steps done');
     if (!mounted) return;
     setState(() => _ready = true);
   }
 
-  Future<void> _runStep(int index, Future<void> Function() fn) async {
+  Future<void> _runStep(int index, String name, Future<void> Function() fn) async {
     final list = _initSteps.value.toList();
     list[index] = list[index].copyWith(status: 'running');
     _initSteps.value = list;
+    await log.event('init', '$name…');
     try {
       await fn();
       list[index] = list[index].copyWith(status: 'done');
-    } catch (e) {
+    } catch (e, st) {
+      await log.error('$name failed: $e', st);
       list[index] = list[index].copyWith(status: 'done', error: '$e');
     }
     _initSteps.value = list;

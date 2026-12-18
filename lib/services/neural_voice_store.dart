@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
+import '../core/debug_log.dart';
 import 'neural_voice_manifest.dart';
 
 enum NeuralVoiceStatus {
@@ -92,6 +93,7 @@ class NeuralVoiceStore extends ChangeNotifier {
         );
       }
     }
+    await log.event('voice', 'refresh done');
     notifyListeners();
   }
 
@@ -103,6 +105,7 @@ class NeuralVoiceStore extends ChangeNotifier {
   Future<void> download(String voiceId) async {
     final spec = neuralVoiceById(voiceId);
     if (spec == null) return;
+    await log.event('download', 'start $voiceId (${spec.onnx.size} bytes)');
     final dir = await voiceDir(spec);
     await Directory(dir).create(recursive: true);
 
@@ -125,11 +128,13 @@ class NeuralVoiceStore extends ChangeNotifier {
     }
 
     try {
+      await log.event('download', 'fetching ${spec.modelFileName}');
       await _downloadFile(
         spec.onnx,
         '$dir/${spec.modelFileName}',
         onProgress,
       );
+      await log.event('download', 'fetching ${spec.jsonFileName}');
       await _downloadFile(
         spec.json,
         '$dir/${spec.jsonFileName}',
@@ -146,7 +151,9 @@ class NeuralVoiceStore extends ChangeNotifier {
           progress: 1,
         ),
       );
-    } catch (e) {
+      await log.event('download', 'done $voiceId');
+    } catch (e, st) {
+      await log.error('download $voiceId failed: $e', st);
       await _set(
         voiceId,
         DownloadedVoiceStatus(

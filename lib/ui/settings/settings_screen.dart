@@ -11,6 +11,7 @@ import '../onboarding/welcome_screen.dart';
 import '../voices/cloud_voice_settings_sheet.dart';
 import '../voices/voice_install_sheet.dart';
 import '../voices/voice_picker_sheet.dart';
+import 'debug_log_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -78,6 +79,19 @@ class SettingsScreen extends StatelessWidget {
             },
           ),
           _SectionHeader(title: l10n.helpSection),
+          ListTile(
+            leading: const Icon(Icons.bug_report_outlined),
+            title: const Text('Debug log'),
+            subtitle: const Text('View app logs, errors, and diagnostics'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const DebugLogScreen(),
+                ),
+              );
+            },
+          ),
           ListTile(
             leading: const Icon(Icons.help_outline),
             title: Text(l10n.helpWelcomeTile),

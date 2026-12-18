@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/debug_log.dart';
 import '../../core/l10n.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/book_repository.dart';
@@ -103,6 +104,7 @@ class _ReaderScreenState extends State<ReaderScreen>
   }
 
   Future<void> _onDocumentLoaded(PdfDocument document) async {
+    await log.event('reader', 'pdf loaded pages=${document.pages.length}');
     _reader.setDocument(document);
     setState(() {
       _loadingText = true;
@@ -209,9 +211,11 @@ class _ReaderScreenState extends State<ReaderScreen>
 
   /// Loads a non-PDF document (TXT/HTML/DOCX/EPUB/MOBI) into word tokens and blocks.
   Future<void> _loadTextBook() async {
+    await log.event('reader', 'text book format=${widget.book.format.name}');
     try {
       final parser = getParserForFormat(widget.book.format);
       final blocks = await parser.parse(widget.book.path);
+      await log.event('reader', 'parsed blocks=${blocks.length}');
       final words = DocumentTokenizer.tokenize(blocks);
       if (!mounted) return;
       _reader.setWords(words, const <int, List<WordToken>>{});
@@ -232,7 +236,8 @@ class _ReaderScreenState extends State<ReaderScreen>
         });
         unawaited(_detectAndApplyVoice(refresh: true));
       }
-    } catch (e) {
+    } catch (e, st) {
+      await log.error('Text book load failed: $e', st);
       if (!mounted) return;
       setState(() {
         _loadingText = false;
