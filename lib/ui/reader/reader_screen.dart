@@ -291,7 +291,8 @@ class _ReaderScreenState extends State<ReaderScreen>
     return 'preferred:${language.code}:${language.defaultLocale}';
   }
 
-  bool _isNeuralLanguage(String? code) => code == 'en';
+  bool _isNeuralLanguage(String? code) =>
+      code == 'en' || code == 'ta';
 
   Future<void> _detectAndApplyVoice({bool refresh = false}) async {
     final words = _reader.words;

@@ -1,0 +1,48 @@
+name: Convert Tamil Piper Voice
+
+on:
+  workflow_dispatch:
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install onnx
+        run: pip install onnx
+
+      - name: Convert voice
+        run: |
+          python3 tool/convert_piper_voice.py \
+            --name rasa_female \
+            --kind medium \
+            --lang ta_IN \
+            --url-model https://huggingface.co/tinisoft/piper-ta_IN-rasa_female-medium/resolve/main/ta_IN-rasa_female-medium.onnx \
+            --url-json  https://huggingface.co/tinisoft/piper-ta_IN-rasa_female-medium/resolve/main/ta_IN-rasa_female-medium.onnx.json \
+            --output vits-piper-ta_IN-rasa_female-medium.tar.bz2
+
+      - name: Upload release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: tts-voices
+          name: Offline TTS voices
+          body: |
+            Pre-converted sherpa-onnx Piper voices for ReadsnView.
+
+            ## Voices
+
+            - **ta_IN-rasa_female-medium** — Tamil female voice (AI4Bharat Rasa, CC-BY-4.0)
+
+            These are the same format as the [sherpa-onnx tts-models](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models) release.
+          files: vits-piper-ta_IN-rasa_female-medium.tar.bz2
+          draft: false
+          prerelease: false

@@ -112,6 +112,16 @@ class SettingsScreen extends StatelessWidget {
               );
             },
           ),
+          _SectionHeader(title: 'About'),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: Spacing.md),
+            child: Text(
+              'Offline voices: Piper (sherpa-onnx). '
+              'English US/UK — rhasspy/piper-voices. '
+              'Tamil — AI4Bharat Rasa, CC-BY-4.0.',
+              style: TextStyle(color: Color(0xFF666666)),
+            ),
+          ),
           const SizedBox(height: Spacing.sm),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Spacing.md),
