@@ -13,7 +13,7 @@ class DebugLog {
   final List<_LogEntry> _buffer = [];
   static const int _maxBuffer = 2000;
 
-  Future<String> get _filePath async {
+  Future<String> get filePath async {
     if (_path != null) return _path!;
     final dir = await getApplicationSupportDirectory();
     _path = '${dir.path}/readsnview_debug.log';
@@ -24,7 +24,7 @@ class DebugLog {
     _buffer.add(_LogEntry(text));
     if (_buffer.length > _maxBuffer) _buffer.removeAt(0);
     try {
-      final p = await _filePath;
+      final p = await filePath;
       final f = File(p);
       await f.writeAsString('$text\n', mode: FileMode.append);
     } catch (_) {}
@@ -64,7 +64,7 @@ class DebugLog {
   /// Read the entire log file into a string.
   Future<String> readAll() async {
     try {
-      final p = await _filePath;
+      final p = await filePath;
       if (!File(p).existsSync()) return '';
       return await File(p).readAsString();
     } catch (e) {
@@ -79,7 +79,7 @@ class DebugLog {
   Future<void> clear() async {
     _buffer.clear();
     try {
-      final p = await _filePath;
+      final p = await filePath;
       if (File(p).existsSync()) await File(p).delete();
     } catch (_) {}
     await info('Log cleared');

@@ -9,9 +9,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:piper_phonemize/piper_phonemize.dart' as piper;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
+import '../core/debug_log.dart';
 import 'neural_voice_manifest.dart';
 
-/// One synthesized sentence, written to a temporary WAV file.
 class NeuralClip {
   const NeuralClip({required this.path, required this.duration});
 
@@ -19,12 +19,6 @@ class NeuralClip {
   final Duration duration;
 }
 
-/// Offline neural voices (Piper) downloaded on first use.
-///
-/// Models are streamed to disk by [NeuralVoiceStore]; this engine points the
-/// sherpa-onnx worker at the downloaded files. Inference runs in a dedicated
-/// isolate; only the resulting WAV path is sent back to the UI. Playback uses
-/// just_audio so the media session/background playback keep working.
 class NeuralTtsEngine {
   NeuralTtsEngine();
 
@@ -60,16 +54,17 @@ class NeuralTtsEngine {
     final support = await getApplicationSupportDirectory();
     final root = '${support.path}/tts_models';
 
-    // Only include voices that have actually been downloaded.
     final voices = <String, Object>{};
     for (final spec in neuralVoiceManifest) {
       final model = File('$root/${spec.dirName}/${spec.modelFileName}');
       if (!model.existsSync()) continue;
+      final size = model.lengthSync();
       voices[spec.id] = <String, String>{
         'model': '$root/${spec.dirName}/${spec.modelFileName}',
         'tokens': '$root/${spec.dirName}/${spec.tokensFileName}',
         'voice': spec.piperVoice,
       };
+      log.info('neural voice: ${spec.id} model=${size}B piper=${spec.piperVoice}');
     }
     if (voices.isEmpty) {
       throw StateError(
@@ -77,7 +72,9 @@ class NeuralTtsEngine {
       );
     }
 
+    log.info('neural: extracting espeak-ng data...');
     _espeakDir = await piper.extractEspeakNgData();
+    log.info('neural: espeak dir=$_espeakDir');
     _outDir = (await getTemporaryDirectory()).path;
 
     final receive = ReceivePort();
@@ -87,6 +84,8 @@ class NeuralTtsEngine {
     final ready = Completer<void>();
     _readyCompleter = ready;
 
+    log.info('neural: spawning worker isolate...');
+    final logFilePath = await log.filePath;
     _isolate = await Isolate.spawn<List<Object?>>(
       _neuralWorkerMain,
       <Object?>[
@@ -94,6 +93,7 @@ class NeuralTtsEngine {
         <String, Object>{
           'voices': voices,
           'espeakDir': _espeakDir!,
+          'logPath': logFilePath,
         },
       ],
       errorsAreFatal: true,
@@ -101,11 +101,14 @@ class NeuralTtsEngine {
       onExit: receive.sendPort,
     );
 
+    log.info('neural: worker isolate spawned, waiting ready...');
     try {
       await ready.future.timeout(const Duration(seconds: 90));
+      log.info('neural: worker ready');
     } catch (error) {
       _lastError = '$error';
-      _readyCompleter = null;
+      _readyFuture = null;
+      log.error('neural: worker ready timeout/fail: $error');
       rethrow;
     }
     _readyCompleter = null;
@@ -117,9 +120,9 @@ class NeuralTtsEngine {
       return;
     }
     if (message is List) {
-      // Isolate error/exit notifications arrive as [error, stackTrace].
       final text = message.isEmpty ? 'worker failed' : '${message.first}';
       _lastError = text;
+      log.error('neural: worker error/exit: $text');
       final pendingReady = _readyCompleter;
       if (pendingReady != null && !pendingReady.isCompleted) {
         pendingReady.completeError(StateError(text));
@@ -132,6 +135,19 @@ class NeuralTtsEngine {
     }
     if (message is! Map) return;
     final cmd = message['cmd'];
+
+    // Worker debug messages — log them immediately.
+    if (cmd == 'dbg') {
+      final m = '${message['msg']}';
+      final level = '${message['level'] ?? 'I'}';
+      if (level == 'E') {
+        log.error('neural/worker: $m');
+      } else {
+        log.info('neural/worker: $m');
+      }
+      return;
+    }
+
     if (cmd == 'ready') {
       final pendingReady = _readyCompleter;
       if (pendingReady != null && !pendingReady.isCompleted) {
@@ -141,6 +157,7 @@ class NeuralTtsEngine {
     }
     if (cmd == 'fatal') {
       _lastError = '${message['error']}';
+      log.error('neural/worker fatal: $_lastError');
       final pendingReady = _readyCompleter;
       if (pendingReady != null && !pendingReady.isCompleted) {
         pendingReady.completeError(StateError(_lastError!));
@@ -160,11 +177,11 @@ class NeuralTtsEngine {
         ),
       );
     } else {
+      log.error('neural/worker synth error: ${message['error']}');
       completer.completeError(StateError('${message['error']}'));
     }
   }
 
-  /// Synthesize [text] with the downloaded voice [voiceId].
   Future<NeuralClip> synthesize({
     required String voiceId,
     required String text,
@@ -179,6 +196,7 @@ class NeuralTtsEngine {
     final completer = Completer<NeuralClip>();
     _pending[id] = completer;
     final out = '$_outDir/neural_$id.wav';
+    log.info('neural: synth id=$id voice=$voiceId textLen=${text.length} speed=$speed');
     toWorker.send(<String, Object>{
       'cmd': 'synth',
       'id': id,
@@ -188,30 +206,30 @@ class NeuralTtsEngine {
       'out': out,
     });
     try {
-      // First synthesis per voice pays the model-load cost (cold), so give it a
-      // generous budget; afterwards synthesis is fast.
-      return await completer.future.timeout(const Duration(seconds: 90));
+      final clip = await completer.future.timeout(const Duration(seconds: 90));
+      log.info('neural: synth done id=$id durMs=${clip.duration.inMilliseconds}');
+      return clip;
     } on TimeoutException {
       _pending.remove(id);
       _lastError ??= 'Offline voice timed out (no audio produced)';
+      log.error('neural: synth timeout id=$id');
       throw StateError(_lastError!);
     }
   }
 
-  /// Loads and plays [clip]. The returned future completes when playback
-  /// finishes, is paused, or is stopped.
   Future<void> playClip(NeuralClip clip) async {
+    log.info('neural: playClip path=${clip.path}');
     await _player.setFilePath(clip.path);
     await _player.play();
+    log.info('neural: playback started');
   }
 
-  /// Plays an arbitrary audio file (used for cloud TTS playback).
   Future<void> playFile(String path) async {
+    log.info('neural: playFile path=$path');
     await _player.setFilePath(path);
     await _player.play();
   }
 
-  /// Plays raw WAV bytes (used for cloud voice sample playback).
   Future<void> playFileFromBytes(Uint8List bytes) async {
     final outDir = await getTemporaryDirectory();
     final path = '${outDir.path}/readsnview_sample_${DateTime.now().millisecondsSinceEpoch}.wav';
@@ -251,14 +269,30 @@ class NeuralTtsEngine {
   }
 }
 
-/// Background worker: owns the sherpa-onnx (Piper) VITS engines.
+/// Writes a debug line from the worker isolate directly to the shared
+/// log file *synchronously*, so the line survives even if a native call
+/// crashes the process right after.
+@pragma('vm:entry-point')
+void _workerLog(String? logPath, String level, String msg) {
+  final ts = DateTime.now().toIso8601String();
+  final line = '$ts [$level] neural/worker: $msg\n';
+  if (logPath != null) {
+    try {
+      File(logPath).writeAsStringSync(line, mode: FileMode.append);
+    } catch (_) {}
+  }
+}
+
 @pragma('vm:entry-point')
 void _neuralWorkerMain(List<Object?> args) {
   final mainSend = args[0] as SendPort;
   final config = (args[1] as Map).cast<String, Object>();
   final voices = (config['voices'] as Map).cast<String, Object>();
+  final logPath = '${config['logPath']}';
   final receive = ReceivePort();
   mainSend.send(receive.sendPort);
+
+  void lg(String level, String msg) => _workerLog(logPath, level, msg);
 
   final engines = <String, sherpa.OfflineTts>{};
 
@@ -268,32 +302,46 @@ void _neuralWorkerMain(List<Object?> args) {
       () {
         final fileMap =
             (voices[voiceId] as Map).cast<String, String>();
-        return sherpa.OfflineTts(
+        lg('I', 'loading model: ${fileMap['model']}');
+        final modelFile = File(fileMap['model']!);
+        lg('I', 'model file size: ${modelFile.existsSync() ? modelFile.lengthSync() : 'MISSING'} B');
+        final tokensFile = File(fileMap['tokens']!);
+        lg('I', 'tokens file size: ${tokensFile.existsSync() ? tokensFile.lengthSync() : 'MISSING'} B');
+
+        lg('I', 'creating sherpa OfflineTts VITS...');
+        final tts = sherpa.OfflineTts(
           sherpa.OfflineTtsConfig(
             model: sherpa.OfflineTtsModelConfig(
               vits: sherpa.OfflineTtsVitsModelConfig(
                 model: fileMap['model']!,
                 tokens: fileMap['tokens']!,
               ),
-              numThreads: 2,
+              numThreads: 1,
             ),
             maxNumSentences: 1,
           ),
         );
+        lg('I', 'OfflineTts created OK');
+        return tts;
       },
     );
   }
 
   try {
+    lg('I', 'initBindings: sherpa...');
     sherpa.initBindings();
+    lg('I', 'initBindings: piper...');
     piper.initBindings();
+    lg('I', 'piper_phonemize initialize: ${config['espeakDir']}');
     final sampleRate =
         piper.PiperPhonemize.initialize('${config['espeakDir']}');
+    lg('I', 'espeak-ng sampleRate=$sampleRate');
     if (sampleRate < 0) {
       throw StateError('espeak-ng initialization failed');
     }
     mainSend.send(<String, Object>{'cmd': 'ready'});
-  } catch (error) {
+  } catch (error, stack) {
+    lg('E', 'FATAL init: $error\n$stack');
     mainSend.send(<String, Object>{'cmd': 'fatal', 'error': '$error'});
     return;
   }
@@ -321,15 +369,26 @@ void _neuralWorkerMain(List<Object?> args) {
           .cast<String, String>();
       final piperVoice = fileMap['voice'] ?? 'en-us';
 
+      lg('I',
+          'synth id=$id voice=$voiceId piperVoice=$piperVoice textLen=${text.length}');
+
+      lg('I',
+          'phonemize start: text="${text.length > 40 ? '${text.substring(0, 40)}...' : text}"');
       final sentences = piper.PiperPhonemize.phonemize(
         text,
         voice: piperVoice,
       ).where((sentence) => sentence.isNotEmpty).toList();
+      lg('I',
+          'phonemize done: ${sentences.length} phoneme sequences');
+
       if (sentences.isEmpty) {
         throw StateError('No phonemes produced for "$text"');
       }
 
+      lg('I', 'ttsFor creating/loading model...');
       final tts = ttsFor(voiceId);
+
+      lg('I', 'generateWithConfig start...');
       final audio = tts.generateWithConfig(
         text: '',
         config: sherpa.OfflineTtsGenerationConfig(
@@ -338,9 +397,14 @@ void _neuralWorkerMain(List<Object?> args) {
           phonemeCodepoints: sentences,
         ),
       );
+      lg('I',
+          'generateWithConfig done: ${audio.samples.length} samples @ ${audio.sampleRate}Hz');
+
       if (audio.samples.isEmpty || audio.sampleRate <= 0) {
         throw StateError('Model produced no audio');
       }
+
+      lg('I', 'writeWave to $out');
       final ok = sherpa.writeWave(
         filename: out,
         samples: audio.samples,
@@ -349,13 +413,16 @@ void _neuralWorkerMain(List<Object?> args) {
       if (!ok) throw StateError('Could not write $out');
       final durationMs =
           (audio.samples.length * 1000 / audio.sampleRate).round();
+      lg('I', 'synth complete durMs=$durationMs');
+
       mainSend.send(<String, Object>{
         'id': id is int ? id : -1,
         'ok': true,
         'path': out,
         'durationMs': durationMs,
       });
-    } catch (error) {
+    } catch (error, stack) {
+      lg('E', 'synth error: $error\n$stack');
       mainSend.send(<String, Object>{
         'id': id is int ? id : -1,
         'ok': false,
