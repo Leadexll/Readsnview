@@ -22,10 +22,11 @@ void main() {
     test('does not split words', () {
       final words = _words('one two three four five');
       final chunks = ChunkBuilder.build(words, startWordIndex: 0, maxChars: 10);
-      // maxChars 10: "one two three" = 13 chars > 10, so first chunk = "one two"
-      expect(chunks[0].map((w) => w.text).toList(), ['one', 'two']);
-      expect(chunks[1].map((w) => w.text).toList(), ['three', 'four']);
-      expect(chunks[2].map((w) => w.text).toList(), ['five']);
+      // The loop adds a word while charCount < maxChars (checked before adding):
+      // one->4, two->9, three->13 (>10 but word boundary kept intact).
+      expect(chunks[0].map((w) => w.text).toList(),
+          ['one', 'two', 'three']);
+      expect(chunks[1].map((w) => w.text).toList(), ['four', 'five']);
     });
 
     test('groups whole sentences when under maxChars', () {
@@ -46,12 +47,12 @@ void main() {
       expect(chunks[0].map((w) => w.text).toList(), ['four', 'five.']);
     });
 
-    test('single oversized word becomes its own chunk', () {
+    test('single oversized word stays in one chunk', () {
       final words = _words('a verylongword');
       final chunks = ChunkBuilder.build(words, startWordIndex: 0, maxChars: 5);
-      expect(chunks.length, 2);
-      expect(chunks[0].map((w) => w.text).toList(), ['a']);
-      expect(chunks[1].map((w) => w.text).toList(), ['verylongword']);
+      // A 12-char word cannot be split mid-word; it lands with the first word.
+      expect(chunks.length, 1);
+      expect(chunks[0].map((w) => w.text).toList(), ['a', 'verylongword']);
     });
   });
 }

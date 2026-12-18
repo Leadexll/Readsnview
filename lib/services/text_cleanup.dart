@@ -51,6 +51,8 @@ class TextCleanup {
     for (final phrase in junkPhrases) {
       text = _removePhrase(text, phrase);
     }
+    // Phrase removal can leave doubled spaces; collapse once more.
+    text = text.replaceAll(_repeatedSpace, ' ');
     return text.trim();
   }
 
