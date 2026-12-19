@@ -10,6 +10,7 @@ import '../../services/settings_controller.dart';
 import '../../services/tts_catalog.dart';
 import '../../services/tts_catalog_service.dart';
 import '../../services/tts_service.dart';
+import 'cloud_voice_settings_sheet.dart';
 import 'voice_install_sheet.dart';
 
 enum _VoiceFilter { all, installed, notInstalled }
@@ -523,8 +524,9 @@ class _VoicePickerSheetState extends State<VoicePickerSheet>
         ListTile(
           leading: const Icon(Icons.cloud_outlined),
           title: Text(l10n.cloudVoiceOption),
-          subtitle: Text(l10n.cloudVoiceComingSoon),
-          onTap: () => _showCloudComingSoon(context),
+          subtitle: Text(l10n.cloudVoiceOptionSubtitle),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => unawaited(showCloudVoiceSettings(context)),
         ),
       ],
     );
@@ -611,25 +613,6 @@ class _VoicePickerSheetState extends State<VoicePickerSheet>
     String? languageName,
   ) async {
     await showVoiceInstallSheet(context, languageName: languageName);
-  }
-
-  void _showCloudComingSoon(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        final l10n = dialogContext.l10n;
-        return AlertDialog(
-          title: Text(l10n.cloudVoiceOption),
-          content: Text(l10n.cloudVoiceComingSoon),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(l10n.close),
-            ),
-          ],
-        );
-      },
-    );
   }
 
   void _onRecentTap(TtsLanguage language) {

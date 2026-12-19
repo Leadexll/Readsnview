@@ -99,7 +99,7 @@ Future<void> showUnifiedVoiceSheet(
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () async {
                       Navigator.of(ctx).pop();
-                      await showCloudVoiceSettings(context);
+                      await showCloudVoiceSettings(context, languageCode: code);
                     },
                   ),
 
@@ -121,8 +121,7 @@ Future<void> showUnifiedVoiceSheet(
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: Spacing.xs),
                   child: Text(
-                    'Tamil offline voice: coming soon. '
-                    'Use Google Cloud TTS for Tamil meanwhile.',
+                    l10n.tamilOfflineVoiceComingSoon,
                     style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
                           color: Theme.of(ctx).colorScheme.onSurfaceVariant,
                         ),

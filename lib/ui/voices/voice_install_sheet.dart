@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/l10n.dart';
 import '../../core/theme/app_theme.dart';
 import '../common/system_actions.dart';
+import 'cloud_voice_settings_sheet.dart';
 
 /// Explains how to install a system TTS voice and offers shortcuts into the
 /// relevant Android settings screens.
@@ -25,24 +26,9 @@ Future<void> showVoiceInstallSheet(
         unawaited(launchSystemIntent(context, intent));
       }
 
-      void closeThenShowCloud() {
+      void closeThenShowCloudSettings() {
         Navigator.of(sheetContext).pop();
-        showDialog<void>(
-          context: context,
-          builder: (dialogContext) {
-            final dialogL10n = dialogContext.l10n;
-            return AlertDialog(
-              title: Text(dialogL10n.cloudVoiceOption),
-              content: Text(dialogL10n.cloudVoiceComingSoon),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(),
-                  child: Text(dialogL10n.close),
-                ),
-              ],
-            );
-          },
-        );
+        unawaited(showCloudVoiceSettings(context));
       }
 
       return SafeArea(
@@ -102,8 +88,9 @@ Future<void> showVoiceInstallSheet(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.cloud_outlined),
                 title: Text(l10n.cloudVoiceOption),
-                subtitle: Text(l10n.cloudVoiceComingSoon),
-                onTap: closeThenShowCloud,
+                subtitle: Text(l10n.cloudVoiceOptionSubtitle),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: closeThenShowCloudSettings,
               ),
             ],
           ),

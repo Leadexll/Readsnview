@@ -1,22 +1,35 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/l10n.dart';
 import '../../core/theme/app_theme.dart';
 import '../../services/cloud_voice_settings.dart';
+import '../../services/settings_controller.dart';
 import '../../services/tts_service.dart';
+import 'unified_voice_sheet.dart';
 
 /// Sheet for configuring cloud TTS API keys.
-Future<void> showCloudVoiceSettings(BuildContext context) async {
+///
+/// [languageCode] is the language the voice picker should open on after a
+/// successful save (via the SnackBar action); falls back to the most recent
+/// language, then the app locale.
+Future<void> showCloudVoiceSettings(
+  BuildContext context, {
+  String? languageCode,
+}) async {
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    builder: (ctx) => const _CloudVoiceSettingsSheet(),
+    builder: (ctx) => _CloudVoiceSettingsSheet(languageCode: languageCode),
   );
 }
 
 class _CloudVoiceSettingsSheet extends StatefulWidget {
-  const _CloudVoiceSettingsSheet();
+  const _CloudVoiceSettingsSheet({this.languageCode});
+
+  final String? languageCode;
 
   @override
   State<_CloudVoiceSettingsSheet> createState() =>
@@ -78,14 +91,37 @@ class _CloudVoiceSettingsSheetState extends State<_CloudVoiceSettingsSheet> {
       await settings.setGoogleApiKey(stored);
       tts.updateCloudApiKey(stored);
       if (mounted) {
+        // Capture everything the SnackBar action needs before popping —
+        // this sheet's context is defunct afterwards.
+        final navigator = Navigator.of(context);
+        final messenger = ScaffoldMessenger.of(context);
+        final l10n = context.l10n;
+        var pickerLanguage = widget.languageCode ?? '';
+        if (pickerLanguage.isEmpty) {
+          final controller = context.read<SettingsController>();
+          pickerLanguage = controller.recentLanguages.isNotEmpty
+              ? controller.recentLanguages.first
+              : controller.appLocaleCode.isNotEmpty
+                  ? controller.appLocaleCode
+                  : 'en';
+        }
         Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(
+        messenger.showSnackBar(
           SnackBar(
             content: Text(
-              key.isEmpty
-                  ? context.l10n.cloudVoiceKeyRemoved
-                  : context.l10n.cloudVoiceKeySaved,
+              key.isEmpty ? l10n.cloudVoiceKeyRemoved : l10n.cloudVoiceKeySaved,
             ),
+            action: key.isEmpty
+                ? null
+                : SnackBarAction(
+                    label: l10n.chooseVoiceAction,
+                    onPressed: () => unawaited(
+                      showUnifiedVoiceSheet(
+                        navigator.context,
+                        languageCode: pickerLanguage,
+                      ),
+                    ),
+                  ),
           ),
         );
       }
