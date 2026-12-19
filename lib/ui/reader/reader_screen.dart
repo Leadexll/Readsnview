@@ -901,13 +901,20 @@ class _ReaderScreenState extends State<ReaderScreen>
   ) {
     final banners = <Widget>[];
     final isPdf = widget.book.format.isPdf;
+    // For text documents, suggest flipping Safe Reader when a file fails
+    // to open or yields no readable text (the other rendering path may cope).
+    final safeReaderSuggestion = isPdf
+        ? ''
+        : '\n${settings.useSafeReader
+            ? context.l10n.trySafeReaderOff
+            : context.l10n.trySafeReaderOn}';
     if (_noTextLayer) {
       banners.add(
         _buildMessageBanner(
           context,
           isPdf
               ? context.l10n.noTextLayerBanner
-              : context.l10n.noReadableText,
+              : context.l10n.noReadableText + safeReaderSuggestion,
           icon: Icons.info_outline,
         ),
       );
@@ -918,7 +925,8 @@ class _ReaderScreenState extends State<ReaderScreen>
           context,
           isPdf
               ? context.l10n.errorReadingPdf(_textError!)
-              : context.l10n.errorReadingDocument(_textError!),
+              : context.l10n.errorReadingDocument(_textError!) +
+                  safeReaderSuggestion,
           icon: Icons.error_outline,
         ),
       );

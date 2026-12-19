@@ -65,7 +65,7 @@ class SettingsController extends ChangeNotifier {
   String _appLocale = '';
   AppThemeMode _themeMode = AppThemeMode.light;
   bool _onboardingSeen = false;
-  bool _safeReader = true;
+  bool _safeReader = false;
   final List<String> _recentLanguages = [];
   final Set<String> _dismissedBanners = {};
   final Map<String, VoiceChoice> _choices = {};
@@ -128,7 +128,7 @@ class SettingsController extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     _prefs = prefs;
 
-    _safeReader = prefs.getBool(_safeReaderKey) ?? true;
+    _safeReader = prefs.getBool(_safeReaderKey) ?? false;
 
     _appLocale = prefs.getString(_appLocaleKey) ?? '';
     final storedTheme = prefs.getString(_themeModeKey);

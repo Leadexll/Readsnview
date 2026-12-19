@@ -35,6 +35,8 @@
   "continueReading": "Continue reading",
   "jumpToCurrentWord": "Jump to current word",
   "noReadableText": "No readable text found in this document.",
+  "trySafeReaderOn": "Try turning Safe Reader ON in Settings, then reopen this file.",
+  "trySafeReaderOff": "Try turning Safe Reader OFF in Settings, then reopen this file.",
   "errorReadingPdf": "Could not read text from this PDF: {error}",
   "@errorReadingPdf": {
     "placeholders": {
