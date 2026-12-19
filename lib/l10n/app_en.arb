@@ -52,6 +52,8 @@
     }
   },
   "noTextLayerBanner": "This PDF has no selectable text layer (it may be scanned). OCR is not available yet.",
+  "extractingTextPage": "Extracting text… page {current} of {total}",
+  "@extractingTextPage": {"placeholders": {"current": {"type": "int"}, "total": {"type": "int"}}},
   "chooseVoiceTitle": "Choose a voice",
   "chooseVoiceTileSubtitle": "Cloud voices, offline downloads and phone voices",
   "downloadOfflineVoice": "Download offline voice",

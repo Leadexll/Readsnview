@@ -38,6 +38,7 @@
   "errorReadingPdf": "இந்த PDF இல் இருந்து உரையைப் படிக்க முடியவில்லை: {error}",
   "errorReadingDocument": "இந்த கோப்பைப் படிக்க முடியவில்லை: {error}",
   "noTextLayerBanner": "இந்த PDF இல் தேர்ந்தெடுக்கக்கூடிய உரை அடுக்கு இல்லை (ஸ்கேன் செய்யப்பட்டதாக இருக்கலாம்). OCR இன்னும் கிடைக்கவில்லை.",
+  "extractingTextPage": "உரை பிரித்தெடுக்கப்படுகிறது… {current} / {total} பக்கம்",
   "chooseVoiceTitle": "ஒரு குரலைத் தேர்ந்தெடுக்கவும்",
   "chooseVoiceTileSubtitle": "cloud குரல்கள், ஆஃப்லைன் பதிவிறக்கங்கள் மற்றும் ஃபோன் குரல்கள்",
   "downloadOfflineVoice": "ஆஃப்லைன் குரலைப் பதிவிறக்கவும்",

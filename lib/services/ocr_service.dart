@@ -69,6 +69,12 @@ class OcrService {
 
   String? _stagedTessDataPath;
 
+  /// Circuit breakers, scoped to this service instance (one per document
+  /// import): once an engine fails, don't retry it on every page — a
+  /// failing cloud call otherwise costs up to its 30s timeout per page.
+  bool _tesseractFailed = false;
+  bool _cloudVisionFailed = false;
+
   /// Stages the bundled traineddata into app support and returns its directory.
   ///
   /// The path is passed to Tesseract explicitly rather than relying on the
@@ -127,7 +133,7 @@ class OcrService {
     // A scanned page has no text layer, so the script is unknown; `tam` is the
     // only bundled model, so try it but validate the output below.
     final scannedUnknown = pageText.trim().isEmpty;
-    if (wantsTamil || scannedUnknown) {
+    if (!_tesseractFailed && (wantsTamil || scannedUnknown)) {
       final local = await _tesseract(imageBytes, _tamil);
       if (local != null && local.isSuccessful) {
         if (trustOcrOutput(pageText: pageText, ocrText: local.text)) {
@@ -145,9 +151,13 @@ class OcrService {
           'ocr', 'no offline text and no cloud key configured; OCR unavailable');
       return const OcrResult(text: '', engine: 'none');
     }
+    if (_cloudVisionFailed) {
+      return const OcrResult(text: '', engine: 'none');
+    }
     try {
       return await _cloudVision(imageBytes, key, languageHint);
     } catch (e) {
+      _cloudVisionFailed = true;
       await log.error('ocr cloud-vision failed: $e');
       return const OcrResult(text: '', engine: 'none');
     }
@@ -209,6 +219,7 @@ class OcrService {
           'tesseract[$language] recognized=${cleaned.length}c');
       return OcrResult(text: cleaned, engine: 'tesseract');
     } catch (e) {
+      _tesseractFailed = true;
       await log.error('ocr tesseract[$language] failed: $e');
       return null;
     } finally {

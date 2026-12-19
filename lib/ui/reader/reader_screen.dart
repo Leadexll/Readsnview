@@ -53,6 +53,8 @@ class _ReaderScreenState extends State<ReaderScreen>
   late final ReaderController _reader;
   bool _showControls = true;
   bool _loadingText = true;
+  int _loadingPage = 0;
+  int _loadingTotalPages = 0;
   String? _textError;
   bool _noTextLayer = false;
   int? _shownPage;
@@ -111,6 +113,8 @@ class _ReaderScreenState extends State<ReaderScreen>
     _reader.setDocument(document);
     setState(() {
       _loadingText = true;
+      _loadingPage = 0;
+      _loadingTotalPages = document.pages.length;
       _textError = null;
       _noTextLayer = false;
     });
@@ -120,9 +124,15 @@ class _ReaderScreenState extends State<ReaderScreen>
       // Restore last position.
       final start =
           widget.book.lastWordIndex.clamp(0, _reader.words.length - 1);
-      _reader.setCurrentWordIndex(start, notify: true);
-      _follow = true;
-      _wireTts(start);
+      // If the user already started playback from the progressively
+      // extracted prefix, don't reset position/voice wiring under them.
+      final isPlaying =
+          context.read<TtsService>().state == TtsState.playing;
+      if (!isPlaying) {
+        _reader.setCurrentWordIndex(start, notify: true);
+        _follow = true;
+        _wireTts(start);
+      }
       if (_reader.words.isEmpty) {
         setState(() {
           _noTextLayer = true;
@@ -132,10 +142,12 @@ class _ReaderScreenState extends State<ReaderScreen>
         setState(() {
           _loadingText = false;
         });
-        // Jump to last position.
-        WidgetsBinding.instance
-            .addPostFrameCallback((_) => _scrollToCurrentWord());
-        unawaited(_detectAndApplyVoice(refresh: true));
+        if (!isPlaying) {
+          // Jump to last position.
+          WidgetsBinding.instance
+              .addPostFrameCallback((_) => _scrollToCurrentWord());
+          unawaited(_detectAndApplyVoice(refresh: true));
+        }
       }
     } catch (e) {
       if (!mounted) return;
@@ -168,6 +180,14 @@ class _ReaderScreenState extends State<ReaderScreen>
       if (pageWords.words.isNotEmpty) {
         globalIndex = pageWords.words.last.index + 1;
         sentenceIndex = pageWords.words.last.sentenceIndex + 1;
+      }
+      if (!mounted) return;
+      setState(() => _loadingPage = pageNum);
+      // Publish extracted pages progressively so the reader (and playback
+      // of the already-extracted prefix) is usable while later pages —
+      // e.g. slow on-device OCR pages — are still processing.
+      if (pageWords.words.isNotEmpty) {
+        _reader.setWords(List<WordToken>.of(all), Map.of(byPage));
       }
       // Yield to UI every few pages.
       if (pageNum % 3 == 0) {
@@ -754,11 +774,34 @@ class _ReaderScreenState extends State<ReaderScreen>
               ),
             ),
           if (_loadingText)
-            const Positioned(
+            Positioned(
               top: 0,
               left: 0,
               right: 0,
-              child: LinearProgressIndicator(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  LinearProgressIndicator(
+                    value: _loadingTotalPages > 0
+                        ? _loadingPage / _loadingTotalPages
+                        : null,
+                  ),
+                  if (_loadingTotalPages > 0)
+                    Container(
+                      width: double.infinity,
+                      color: Theme.of(context).colorScheme.surfaceContainer,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: Spacing.md, vertical: Spacing.xs),
+                      child: Text(
+                        context.l10n.extractingTextPage(
+                          _loadingPage,
+                          _loadingTotalPages,
+                        ),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                ],
+              ),
             ),
           _buildTopBanners(context, settings, catalogService.catalog),
           if (tts.state == TtsState.playing)
