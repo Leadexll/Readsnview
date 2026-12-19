@@ -49,9 +49,9 @@ class _AppShellState extends State<_AppShell> {
   bool _ready = false;
   bool _started = false;
 
-  BookRepository _repository = BookRepository();
-  SettingsController _settings = SettingsController();
-  CloudVoiceSettings _cloudVoiceSettings = CloudVoiceSettings();
+  final BookRepository _repository = BookRepository();
+  final SettingsController _settings = SettingsController();
+  final CloudVoiceSettings _cloudVoiceSettings = CloudVoiceSettings();
   CloudTtsService _cloudTtsService = CloudTtsService();
   ReadsnViewAudioHandler _audioHandler = ReadsnViewAudioHandler();
   NeuralVoiceStore _neuralVoiceStore = NeuralVoiceStore();
