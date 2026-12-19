@@ -569,37 +569,51 @@ class TtsService extends ChangeNotifier {
     final chunks = ChunkBuilder.build(_words, startWordIndex: _currentWordIndex);
     await log.event('tts', 'cloud chunks=${chunks.length} lang=$languageCode voice=$_cloudVoiceName tamil=$isTamil');
 
+    String textOf(int index) =>
+        _pronounced(chunks[index].map((w) => w.text).join(' '));
+
+    Future<Uint8List> synthChunk(int index) async {
+      final text = textOf(index);
+      await _logChunkEdges('cloud', index, text);
+      final preview = text.length > 40 ? '${text.substring(0, 40)}...' : text;
+      await log.event('tts',
+          'cloud chunk $index text=${text.length}c lang=$languageCode voice=$_cloudVoiceName preview="$preview"');
+      final sw = Stopwatch()..start();
+      final bytes = await service.synthesize(
+        providerId: _cloudProviderId,
+        text: text,
+        languageCode: languageCode,
+        voiceName: _cloudVoiceName,
+        speed: _uiSpeed,
+      );
+      await log.event('tts',
+          'cloud chunk $index synth=${sw.elapsedMilliseconds}ms audio=${bytes.length}B');
+      return bytes;
+    }
+
+    // Synthesis latency (seconds per chunk, worse on weak networks) would
+    // otherwise stall every chunk boundary. Prefetch the next chunk while
+    // the current one plays, like the neural loop does.
+    Future<Uint8List>? prefetched;
     for (var ci = 0; ci < chunks.length; ci++) {
       if (session != _session || _state != TtsState.playing) return;
       final chunk = chunks[ci];
-      var text = _pronounced(chunk.map((w) => w.text).join(' '));
-      _trackUtterance(text);
-      await _logChunkEdges('cloud', ci, text);
-
-      final preview = text.length > 40 ? '${text.substring(0, 40)}...' : text;
-      await log.event('tts',
-          'cloud chunk $ci text=${text.length}c lang=$languageCode voice=$_cloudVoiceName preview="$preview"');
+      final synthFuture = prefetched ?? synthChunk(ci);
+      prefetched = null;
 
       Uint8List audioBytes;
-      final sw = Stopwatch()..start();
       try {
-        audioBytes = await service.synthesize(
-          providerId: _cloudProviderId,
-          text: text,
-          languageCode: languageCode,
-          voiceName: _cloudVoiceName,
-          speed: _uiSpeed,
-        );
+        audioBytes = await synthFuture;
       } catch (e) {
         _emitPlaybackError('Cloud voice failed: $e');
         await _speakSystemLoop(session);
         return;
       }
-      final synthMs = sw.elapsedMilliseconds;
-      await log.event('tts',
-          'cloud chunk $ci synth=${synthMs}ms audio=${audioBytes.length}B');
 
       if (session != _session || _state != TtsState.playing) return;
+
+      final text = textOf(ci);
+      _trackUtterance(text);
 
       // Write to temp file
       final dir = await getTemporaryDirectory();
@@ -608,6 +622,10 @@ class TtsService extends ChangeNotifier {
 
       _chunkWordOffsets = _computeWordOffsets(chunk, text);
       _startFallbackTimer(chunk);
+
+      if (ci + 1 < chunks.length) {
+        prefetched = synthChunk(ci + 1)..ignore();
+      }
 
       try {
         final beforePlay = Stopwatch()..start();

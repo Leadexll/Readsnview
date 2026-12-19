@@ -127,11 +127,13 @@ class GoogleCloudTtsProvider implements CloudTtsProvider {
       },
     };
 
-    final response = await http.post(
-      url,
-      headers: headers,
-      body: jsonEncode(body),
-    );
+    final response = await http
+        .post(
+          url,
+          headers: headers,
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 30));
 
     if (response.statusCode != 200) {
       throw CloudTtsException(
@@ -160,10 +162,12 @@ class GoogleCloudTtsProvider implements CloudTtsProvider {
       'https://texttospeech.googleapis.com/v1/voices?key=$apiKey',
     );
 
-    final response = await http.get(
-      url,
-      headers: <String, String>{'X-Android-Package': 'com.readsnview.app'},
-    );
+    final response = await http
+        .get(
+          url,
+          headers: <String, String>{'X-Android-Package': 'com.readsnview.app'},
+        )
+        .timeout(const Duration(seconds: 30));
 
     if (response.statusCode != 200) {
       throw CloudTtsException(
