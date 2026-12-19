@@ -206,6 +206,9 @@ class _ReaderScreenState extends State<ReaderScreen>
   }
 
   void _saveProgress(int index) {
+    // TTS callbacks (word changes, seek) can fire after this screen is
+    // disposed; State.context is null then and context.read crashes.
+    if (!mounted) return;
     context.read<BookRepository>().updateProgress(
           widget.book.id,
           lastWordIndex: index,
