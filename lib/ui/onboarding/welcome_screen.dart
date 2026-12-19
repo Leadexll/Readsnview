@@ -6,8 +6,6 @@ import 'package:provider/provider.dart';
 import '../../core/l10n.dart';
 import '../../core/theme/app_theme.dart';
 import '../../services/settings_controller.dart';
-import '../common/system_actions.dart';
-import '../voices/voice_install_sheet.dart';
 
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key, this.isFirstRun = false});
@@ -86,44 +84,6 @@ class WelcomeScreen extends StatelessWidget {
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: scheme.onSecondaryContainer,
                             ),
-                          ),
-                          const SizedBox(height: Spacing.md),
-                          Wrap(
-                            spacing: Spacing.sm,
-                            runSpacing: Spacing.sm,
-                            children: [
-                              FilledButton.tonalIcon(
-                                onPressed: () {
-                                  showVoiceInstallSheet(context);
-                                },
-                                icon: const Icon(Icons.download_outlined),
-                                label: Text(l10n.installVoiceData),
-                              ),
-                              OutlinedButton.icon(
-                                onPressed: () {
-                                  unawaited(
-                                    launchSystemIntent(
-                                      context,
-                                      SystemIntent.ttsSettings,
-                                    ),
-                                  );
-                                },
-                                icon: const Icon(Icons.settings_voice_outlined),
-                                label: Text(l10n.openTtsSettings),
-                              ),
-                              OutlinedButton.icon(
-                                onPressed: () {
-                                  unawaited(
-                                    launchSystemIntent(
-                                      context,
-                                      SystemIntent.systemSettings,
-                                    ),
-                                  );
-                                },
-                                icon: const Icon(Icons.settings_outlined),
-                                label: Text(l10n.openSystemSettings),
-                              ),
-                            ],
                           ),
                         ],
                       ),
