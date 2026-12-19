@@ -253,7 +253,7 @@ class NeuralTtsEngine {
     try {
       await completer.future;
     } finally {
-      sub?.cancel();
+      sub.cancel();
     }
     log.info('neural: playback completed');
   }

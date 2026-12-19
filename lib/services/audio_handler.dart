@@ -81,5 +81,5 @@ Future<ReadsnViewAudioHandler> initAudioService() async {
       androidNotificationIcon: 'drawable/ic_stat_readsnview',
     ),
   );
-  return handler as ReadsnViewAudioHandler;
+  return handler;
 }

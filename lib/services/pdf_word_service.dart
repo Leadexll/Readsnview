@@ -68,7 +68,7 @@ class PdfWordService {
     var globalIndex = startIndex;
 
     final usingOcr = ocrText != null && ocrText.isNotEmpty;
-    final source = usingOcr ? ocrText! : fullText;
+    final source = usingOcr ? ocrText : fullText;
     final regex = RegExp(r'\S+');
     for (final match in regex.allMatches(source)) {
       final start = match.start;

@@ -6,7 +6,6 @@ import 'package:provider/provider.dart';
 import '../../core/debug_log.dart';
 import '../../core/l10n.dart';
 import '../../core/theme/app_theme.dart';
-import '../../services/cloud_tts_provider.dart';
 import '../../services/cloud_tts_service.dart';
 import '../../services/cloud_voice_settings.dart';
 import '../../services/language_names.dart';
@@ -201,6 +200,7 @@ List<Widget> _buildOfflineVoices(
           await settings.clearCloudVoiceFor(spec.language);
           tts.configureNeural(languageCode: spec.language, sid: sid);
           tts.disableCloudVoice();
+          if (!context.mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
@@ -544,9 +544,9 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
           // Voice search
           TextField(
             onChanged: (v) => setState(() => _voiceQuery = v),
-            decoration: InputDecoration(
+            decoration: const InputDecoration(
               isDense: true,
-              prefixIcon: const Icon(Icons.search, size: 20),
+              prefixIcon: Icon(Icons.search, size: 20),
               hintText: 'Search voices…',
               border: const OutlineInputBorder(),
             ),

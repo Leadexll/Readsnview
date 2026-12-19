@@ -24,8 +24,8 @@ Uint8List buildBook(
   const headerLen = 20;
   const recordCount = 2;
   const tableSize = 78 + recordCount * 8;
-  final headerOffset = tableSize;
-  final textOffset = headerOffset + headerLen;
+  const headerOffset = tableSize;
+  const textOffset = headerOffset + headerLen;
   final bytes = Uint8List(textOffset + text.length);
 
   setU16(bytes, 76, recordCount);

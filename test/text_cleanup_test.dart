@@ -53,7 +53,7 @@ void main() {
 
       // A page with only a handful of Tamil letters amid Latin is a red flag
       // (extraction likely mangled) -> OCR recommended.
-      final mixed = 'This is a page of English with '
+      const mixed = 'This is a page of English with '
           '\u0BB5\u0BA3\u0B95\u0BCD\u0B95\u0BAE\u0BCD sprinkled in.';
       expect(TamilTextHeuristics.needsOcr(mixed), isTrue);
 
@@ -62,7 +62,7 @@ void main() {
     });
 
     test('clear Tamil text does not need OCR', () {
-      final goodTamil = 'வணக்கம் உலகம் இது ஒரு சோதனை உரை '
+      const goodTamil = 'வணக்கம் உலகம் இது ஒரு சோதனை உரை '
           'நான் தமிழ் பேசுகிறேன்.';
       expect(TamilTextHeuristics.needsOcr(goodTamil), isFalse);
     });

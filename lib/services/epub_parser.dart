@@ -92,15 +92,6 @@ class EpubParser implements DocumentParser {
       );
     }
 
-    String? title;
-    final metadata =
-        _firstOrNull(opf.findAllElements('metadata', namespaceUri: '*'));
-    if (metadata != null) {
-      final t = _firstOrNull(
-          metadata.findElements('title', namespaceUri: '*'));
-      if (t != null) title = _cleanText(t.innerText);
-    }
-
     final opfDir = _directoryOf(opfPath);
     final blocks = <ContentBlock>[];
     for (final ref in opf.findAllElements('itemref', namespaceUri: '*')) {
