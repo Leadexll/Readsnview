@@ -42,22 +42,65 @@ class PlainTextReader extends StatelessWidget {
               (block.style!.fontWeight == FontWeight.w700 ||
                   block.style!.fontWeight == FontWeight.bold);
 
+          final fontSize = isHeading ? 22.0 : 18.0;
+          final fontWeight =
+              isHeading ? FontWeight.w700 : FontWeight.w400;
+          final baseStyle = TextStyle(
+            fontSize: fontSize,
+            fontWeight: fontWeight,
+            height: 1.6,
+            color: isCurrentSentence
+                ? scheme.onSurface
+                : scheme.onSurface.withValues(alpha: 0.85),
+          );
+
+          // Per-word highlight spans (same colors as the rich view). Falls
+          // back to plain block text when the block cannot be mapped to a
+          // token range (e.g. words not loaded yet).
+          final (start, count) = _blockWordRange(block);
+          final slice = start >= 0 && count > 0 && words.isNotEmpty
+              ? words.sublist(
+                  start,
+                  (start + count).clamp(start, words.length),
+                )
+              : const <WordToken>[];
+
           return Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: GestureDetector(
               onLongPress: () => _onBlockLongPress(block),
-              child: SelectableText(
-                block.text,
-                style: TextStyle(
-                  fontSize: isHeading ? 22 : 18,
-                  fontWeight: isHeading ? FontWeight.w700 : FontWeight.w400,
-                  height: 1.6,
-                  color: isCurrentSentence
-                      ? scheme.onSurface
-                      : scheme.onSurface.withValues(alpha: 0.85),
-                ),
-                onTap: () => _onBlockTap(block),
-              ),
+              child: slice.isEmpty
+                  ? SelectableText(
+                      block.text,
+                      style: baseStyle,
+                      onTap: () => _onBlockTap(block),
+                    )
+                  : SelectableText.rich(
+                      TextSpan(
+                        style: baseStyle,
+                        children: [
+                          for (var i = 0; i < slice.length; i++) ...[
+                            TextSpan(
+                              text: slice[i].text,
+                              style: TextStyle(
+                                backgroundColor:
+                                    slice[i].index == currentWordIndex
+                                        ? scheme.primary.withOpacity(0.35)
+                                        : (currentSentence != null &&
+                                                slice[i].sentenceIndex ==
+                                                    currentSentence)
+                                            ? scheme.tertiary
+                                                .withOpacity(0.18)
+                                            : null,
+                              ),
+                            ),
+                            if (i != slice.length - 1)
+                              const TextSpan(text: ' '),
+                          ],
+                        ],
+                      ),
+                      onTap: () => _onBlockTap(block),
+                    ),
             ),
           );
         }
@@ -92,6 +135,22 @@ class PlainTextReader extends StatelessWidget {
   }
 
   static final RegExp _wordRegex = RegExp(r'\S+');
+
+  /// Range of [words] belonging to [block]: (startIndex, wordCount), or
+  /// (-1, 0) when unmappable. Mirrors DocumentTokenizer order: TextBlocks
+  /// only, words counted by \S+ matches in block order.
+  (int, int) _blockWordRange(TextBlock block) {
+    var start = 0;
+    for (final b in blocks) {
+      if (identical(b, block)) {
+        return (start, _wordRegex.allMatches(b.text).length);
+      }
+      if (b is TextBlock) {
+        start += _wordRegex.allMatches(b.text).length;
+      }
+    }
+    return (-1, 0);
+  }
 
   /// Maps a [block] to the index of its first word in [words] by summing the
   /// word counts of every block before it. Returns -1 when unmappable.
