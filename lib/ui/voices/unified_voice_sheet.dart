@@ -499,9 +499,9 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
         // Language search
         TextField(
           onChanged: (v) => setState(() => _languageQuery = v),
-          decoration: InputDecoration(
+          decoration: const InputDecoration(
             isDense: true,
-            prefixIcon: const Icon(Icons.search, size: 20),
+            prefixIcon: Icon(Icons.search, size: 20),
             hintText: 'Search languages (e.g. Tamil, English, Hindi)',
             border: const OutlineInputBorder(),
           ),

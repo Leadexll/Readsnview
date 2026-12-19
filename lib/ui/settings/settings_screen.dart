@@ -126,7 +126,7 @@ class SettingsScreen extends StatelessWidget {
               );
             },
           ),
-          _SectionHeader(title: 'About'),
+          const _SectionHeader(title: 'About'),
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: Spacing.md),
             child: Text(

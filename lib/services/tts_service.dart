@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
@@ -428,7 +427,7 @@ class TtsService extends ChangeNotifier {
   Future<void> _logChunkEdges(
       String label, int ci, String text, [int edge = 20]) async {
     if (text.length <= edge * 2) {
-      await log.event('tts', '$label chunk $ci "${text}"');
+      await log.event('tts', '$label chunk $ci "$text"');
       return;
     }
     final head = text.substring(0, edge);

@@ -578,7 +578,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     _holdPosition = position;
     final progress = ValueNotifier<double>(0);
     _holdProgress = progress;
-    final duration = const Duration(seconds: 2);
+    const duration = Duration(seconds: 2);
     if (mounted) setState(() {});
     _holdTimer = Timer.periodic(const Duration(milliseconds: 16), (timer) {
       final fraction =
@@ -1143,7 +1143,7 @@ class _HoldRingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = position;
-    final radius = 22.0;
+    const radius = 22.0;
 
     final trackPaint = Paint()
       ..color = Colors.black.withOpacity(0.25)
