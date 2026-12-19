@@ -1,17 +1,21 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/l10n.dart';
 import '../../core/theme/app_theme.dart';
+import '../../services/settings_controller.dart';
 import '../common/system_actions.dart';
 import 'cloud_voice_settings_sheet.dart';
+import 'unified_voice_sheet.dart';
 
 /// Explains how to install a system TTS voice and offers shortcuts into the
 /// relevant Android settings screens.
 Future<void> showVoiceInstallSheet(
   BuildContext context, {
   String? languageName,
+  String? languageCode,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -29,6 +33,22 @@ Future<void> showVoiceInstallSheet(
       void closeThenShowCloudSettings() {
         Navigator.of(sheetContext).pop();
         unawaited(showCloudVoiceSettings(context));
+      }
+
+      void closeThenShowUnifiedVoices() {
+        var pickerLanguage = languageCode ?? '';
+        if (pickerLanguage.isEmpty) {
+          final controller = sheetContext.read<SettingsController>();
+          pickerLanguage = controller.recentLanguages.isNotEmpty
+              ? controller.recentLanguages.first
+              : controller.appLocaleCode.isNotEmpty
+                  ? controller.appLocaleCode
+                  : 'en';
+        }
+        Navigator.of(sheetContext).pop();
+        unawaited(
+          showUnifiedVoiceSheet(context, languageCode: pickerLanguage),
+        );
       }
 
       return SafeArea(
@@ -84,6 +104,14 @@ Future<void> showVoiceInstallSheet(
                 onTap: () => closeThenLaunch(SystemIntent.systemSettings),
               ),
               const Divider(),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.offline_pin_outlined),
+                title: Text(l10n.downloadOfflineVoice),
+                subtitle: Text(l10n.cloudVoiceBundledSectionSubtitle),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: closeThenShowUnifiedVoices,
+              ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.cloud_outlined),

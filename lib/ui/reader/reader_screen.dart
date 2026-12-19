@@ -1047,6 +1047,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                         onPressed: () => showVoiceInstallSheet(
                           context,
                           languageName: displayName,
+                          languageCode: _detectedLanguage?.code ?? '',
                         ),
                         icon: const Icon(Icons.download_outlined),
                         label: Text(l10n.installVoice),

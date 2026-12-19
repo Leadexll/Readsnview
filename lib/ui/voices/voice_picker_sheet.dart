@@ -612,7 +612,11 @@ class _VoicePickerSheetState extends State<VoicePickerSheet>
     BuildContext context,
     String? languageName,
   ) async {
-    await showVoiceInstallSheet(context, languageName: languageName);
+    await showVoiceInstallSheet(
+      context,
+      languageName: languageName,
+      languageCode: _initialLanguageCode ?? '',
+    );
   }
 
   void _onRecentTap(TtsLanguage language) {

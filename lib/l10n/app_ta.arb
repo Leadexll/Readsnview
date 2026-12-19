@@ -39,6 +39,8 @@
   "errorReadingDocument": "இந்த கோப்பைப் படிக்க முடியவில்லை: {error}",
   "noTextLayerBanner": "இந்த PDF இல் தேர்ந்தெடுக்கக்கூடிய உரை அடுக்கு இல்லை (ஸ்கேன் செய்யப்பட்டதாக இருக்கலாம்). OCR இன்னும் கிடைக்கவில்லை.",
   "chooseVoiceTitle": "ஒரு குரலைத் தேர்ந்தெடுக்கவும்",
+  "chooseVoiceTileSubtitle": "cloud குரல்கள், ஆஃப்லைன் பதிவிறக்கங்கள் மற்றும் ஃபோன் குரல்கள்",
+  "downloadOfflineVoice": "ஆஃப்லைன் குரலைப் பதிவிறக்கவும்",
   "noVoicesReported": "கணினி எந்த குரல்களையும் அறிக்கை செய்யவில்லை.",
   "installVoiceTitle": "குரலை நிறுவவும்",
   "readerVoiceMissingBanner": "{language} Google குரல் நிறுவப்படவில்லை. இந்த ஆவணத்தை ஆஃப்லைனில் சத்தமாக வாசிக்க அதை நிறுவவும்.",

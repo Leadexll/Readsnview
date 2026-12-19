@@ -53,7 +53,6 @@ class WelcomeScreen extends StatelessWidget {
                   const SizedBox(height: Spacing.lg),
                   _StepRow(number: '1', text: l10n.welcomeStepImport),
                   _StepRow(number: '2', text: l10n.welcomeStepPlay),
-                  _StepRow(number: '3', text: l10n.welcomeStepVoices),
                   const SizedBox(height: Spacing.lg),
                   Card(
                     color: scheme.secondaryContainer,
@@ -77,6 +76,8 @@ class WelcomeScreen extends StatelessWidget {
                                   ),
                                 ),
                               ),
+                              const SizedBox(width: Spacing.sm),
+                              _CuteVoicePic(color: scheme.onSecondaryContainer),
                             ],
                           ),
                           const SizedBox(height: Spacing.sm),
@@ -207,6 +208,47 @@ class _StepRow extends StatelessWidget {
               padding: const EdgeInsets.only(top: 2),
               child: Text(text, style: theme.textTheme.bodyLarge),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Small decorative headphones-with-music-note illustration for the voices
+/// card (top-right corner).
+class _CuteVoicePic extends StatelessWidget {
+  const _CuteVoicePic({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 56,
+      height: 56,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.14),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(Icons.headphones_rounded, size: 30, color: color),
+          ),
+          Positioned(
+            top: -4,
+            right: -2,
+            child: Icon(Icons.music_note_rounded, size: 16, color: color),
+          ),
+          Positioned(
+            bottom: -2,
+            left: 2,
+            child: Icon(Icons.favorite_rounded,
+                size: 12, color: color.withOpacity(0.75)),
           ),
         ],
       ),

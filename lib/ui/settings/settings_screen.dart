@@ -10,6 +10,7 @@ import '../common/system_actions.dart';
 import '../onboarding/welcome_screen.dart';
 import '../voices/cloud_voice_settings_sheet.dart';
 import '../voices/voice_install_sheet.dart';
+import '../voices/unified_voice_sheet.dart';
 import '../voices/voice_picker_sheet.dart';
 import 'debug_log_screen.dart';
 import 'pronunciation_dictionary_screen.dart';
@@ -42,6 +43,20 @@ class SettingsScreen extends StatelessWidget {
             subtitle: Text(l10n.phoneVoicesSubtitle),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => showVoicePicker(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.headphones_outlined),
+            title: Text(l10n.chooseVoiceTitle),
+            subtitle: Text(l10n.chooseVoiceTileSubtitle),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              final code = settings.recentLanguages.isNotEmpty
+                  ? settings.recentLanguages.first
+                  : settings.appLocaleCode.isNotEmpty
+                      ? settings.appLocaleCode
+                      : 'en';
+              unawaited(showUnifiedVoiceSheet(context, languageCode: code));
+            },
           ),
           ListTile(
             leading: const Icon(Icons.download_outlined),
