@@ -388,12 +388,28 @@ class TtsService extends ChangeNotifier {
 
   Future<void> play() async {
     if (_words.isEmpty) return;
-    if (_playLock) return; // debounce
+    _session++;
+    final session = _session;
+    // If a previous playback loop still holds the lock (e.g. tap-to-seek
+    // stopped it but its chunk hasn't unwound yet), wait for it to release
+    // instead of silently dropping this play request. A newer session
+    // (stop/pause/another play) supersedes this request.
+    if (_playLock) {
+      // Silence the outgoing chunk so its loop unwinds promptly instead
+      // of playing to the end of the chunk.
+      await _stopSpeakingInternal();
+    }
+    var waited = 0;
+    while (_playLock && waited < 250) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      waited++;
+      if (session != _session) return;
+    }
+    if (session != _session) return;
     _playLock = true;
+    _playOwnerSession = session;
     try {
-      _session++;
       _engineWarning = null;
-      final session = _session;
       _fallbackTimer?.cancel();
       await _stopSpeakingInternal();
       if (session != _session) return;
@@ -411,11 +427,15 @@ class TtsService extends ChangeNotifier {
         await _speakSystemLoop(session);
       }
     } finally {
-      _playLock = false;
+      if (_playOwnerSession == session) {
+        _playLock = false;
+        _playOwnerSession = -1;
+      }
     }
   }
 
   bool _playLock = false;
+  int _playOwnerSession = -1;
 
   /// The exact text sent to the TTS engine for the chunk currently being
   /// spoken. Consumed by the reader's "Text being read" panel.
@@ -764,7 +784,9 @@ class TtsService extends ChangeNotifier {
   Future<void> pause() async {
     _session++;
     _fallbackTimer?.cancel();
-    if (isNeuralConfigured) await _neural.pause();
+    // Cloud audio plays through the same player (_neural.playFile), so it
+    // must be paused too — otherwise the chunk keeps sounding until it ends.
+    if (isNeuralConfigured || isCloudConfigured) await _neural.pause();
     try {
       await _tts.stop();
     } catch (e) {
@@ -777,7 +799,7 @@ class TtsService extends ChangeNotifier {
   Future<void> stop() async {
     _session++;
     _fallbackTimer?.cancel();
-    if (isNeuralConfigured) await _neural.stop();
+    if (isNeuralConfigured || isCloudConfigured) await _neural.stop();
     try {
       await _tts.stop();
     } catch (e) {
@@ -789,7 +811,7 @@ class TtsService extends ChangeNotifier {
 
   Future<void> _stopSpeakingInternal() async {
     _fallbackTimer?.cancel();
-    if (isNeuralConfigured) await _neural.stop();
+    if (isNeuralConfigured || isCloudConfigured) await _neural.stop();
     try {
       await _tts.stop();
     } catch (_) {}
@@ -834,6 +856,10 @@ class TtsService extends ChangeNotifier {
     onWordChanged?.call(_currentWordIndex);
     notifyListeners();
     if (_state == TtsState.playing) {
+      // Restart from the tapped word: stop the current chunk audio first
+      // (stop() supersedes the old session; play() waits for its loop to
+      // release the lock, then starts from _currentWordIndex).
+      await stop();
       await play();
     } else {
       _updateMediaSession(paused: true);

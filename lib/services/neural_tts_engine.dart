@@ -244,11 +244,19 @@ class NeuralTtsEngine {
     final completer = Completer<void>();
     StreamSubscription? sub;
     sub = _player.playerStateStream.listen((state) {
-      if (state.processingState == ProcessingState.completed) {
+      // Also complete on idle: after stop() the player transitions to idle
+      // and never emits completed, which would otherwise hang this wait
+      // (and the playback loop holding the play lock) forever.
+      if (state.processingState == ProcessingState.completed ||
+          state.processingState == ProcessingState.idle) {
         sub?.cancel();
         if (!completer.isCompleted) completer.complete();
       }
     });
+    if (_player.processingState == ProcessingState.completed ||
+        _player.processingState == ProcessingState.idle) {
+      completer.complete();
+    }
     try {
       await completer.future;
     } finally {
