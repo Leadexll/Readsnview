@@ -133,7 +133,7 @@ class _RichDocumentViewState extends State<RichDocumentView> {
 
   double get _charsPerLine {
     final width = _viewportWidth - 32;
-    final avgChar = _fontSize * 0.5;
+    const avgChar = _fontSize * 0.5;
     return (width / avgChar).clamp(10, 400);
   }
 
