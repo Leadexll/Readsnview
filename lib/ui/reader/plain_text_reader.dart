@@ -85,12 +85,12 @@ class PlainTextReader extends StatelessWidget {
                               style: TextStyle(
                                 backgroundColor:
                                     slice[i].index == currentWordIndex
-                                        ? scheme.primary.withOpacity(0.35)
+                                        ? scheme.primary.withValues(alpha: 0.35)
                                         : (currentSentence != null &&
                                                 slice[i].sentenceIndex ==
                                                     currentSentence)
                                             ? scheme.tertiary
-                                                .withOpacity(0.18)
+                                                .withValues(alpha: 0.18)
                                             : null,
                               ),
                             ),
@@ -143,7 +143,7 @@ class PlainTextReader extends StatelessWidget {
     var start = 0;
     for (final b in blocks) {
       if (identical(b, block)) {
-        return (start, _wordRegex.allMatches(b.text).length);
+        return (start, _wordRegex.allMatches(block.text).length);
       }
       if (b is TextBlock) {
         start += _wordRegex.allMatches(b.text).length;

@@ -153,7 +153,7 @@ class GoogleCloudTtsProvider implements CloudTtsProvider {
     String? languageCode,
   }) async {
     if (apiKey.isEmpty) {
-      throw CloudTtsException('API key not configured');
+      throw const CloudTtsException('API key not configured');
     }
 
     final url = Uri.parse(
