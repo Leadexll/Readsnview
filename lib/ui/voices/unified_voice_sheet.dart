@@ -44,7 +44,7 @@ Future<void> showUnifiedVoiceSheet(
         child: SizedBox(
           height: maxHeight,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            padding: EdgeInsets.fromLTRB(20, 12, 20, 16),
             child: Column(
               mainAxisSize: MainAxisSize.max,
               crossAxisAlignment: CrossAxisAlignment.stretch,
