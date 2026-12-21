@@ -224,7 +224,7 @@ class NeuralVoiceStore extends ChangeNotifier {
       // copies of the archive in RAM, which could get the app killed).
       final extractDir = dir;
       final archivePath = tempFile.path;
-      await Isolate.run(() => extractVoiceArchive(archivePath, extractDir));
+      await runVoiceExtraction(archivePath, extractDir);
 
       final modelFile = File('$dir/model.onnx');
       final tokensFile = File('$dir/tokens.txt');
@@ -389,4 +389,9 @@ void _copyTarRange(RandomAccessFile tar, int start, int size, String target) {
     throw StateError('Voice archive is truncated or corrupt.');
   }
   f.renameSync(target);
+}
+
+/// Must stay top-level so the isolate closure cannot capture this.
+Future<void> runVoiceExtraction(String archivePath, String outDir) {
+  return Isolate.run(() => extractVoiceArchive(archivePath, outDir));
 }
