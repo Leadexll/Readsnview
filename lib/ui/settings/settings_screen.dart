@@ -30,6 +30,20 @@ class SettingsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.only(bottom: Spacing.xl),
         children: [
+          // --------------------------------------------------------------------
+          // Debug‑log maintenance (quick access)
+          // --------------------------------------------------------------------
+          ListTile(
+            leading: const Icon(Icons.delete_outline),
+            title: const Text('Clear debug log'),
+            subtitle: const Text('Delete the app’s internal log file'),
+            onTap: () async {
+              await log.clear();
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Log cleared')),
+              );
+            },
+          ),
           _SectionHeader(title: l10n.readingSection),
           SwitchListTile(
             title: const Text('Safe reader'),
