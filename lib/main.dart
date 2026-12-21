@@ -54,10 +54,16 @@ class _AppShellState extends State<_AppShell> {
   final CloudVoiceSettings _cloudVoiceSettings = CloudVoiceSettings();
   CloudTtsService _cloudTtsService = CloudTtsService();
   ReadsnViewAudioHandler _audioHandler = ReadsnViewAudioHandler();
-  NeuralVoiceStore _neuralVoiceStore = NeuralVoiceStore();
-  TtsService _ttsService = TtsService(audioHandler: ReadsnViewAudioHandler());
-  TtsCatalogService _catalogService =
-      TtsCatalogService(ttsService: TtsService(audioHandler: ReadsnViewAudioHandler()));
+  final NeuralVoiceStore _neuralVoiceStore = NeuralVoiceStore();
+  TtsService? _tts;
+  TtsCatalogService? _catalog;
+  TtsService get _ttsService => _tts ??= TtsService(
+        audioHandler: _audioHandler,
+        cloudTts: _cloudTtsService,
+        voiceStore: _neuralVoiceStore,
+      );
+  TtsCatalogService get _catalogService =>
+      _catalog ??= TtsCatalogService(ttsService: _ttsService);
 
   @override
   void initState() {
@@ -113,23 +119,16 @@ class _AppShellState extends State<_AppShell> {
     });
 
     await _runStep(4, 'Voice store', () async {
-      _neuralVoiceStore = NeuralVoiceStore();
       await _neuralVoiceStore.refreshStatus().timeout(const Duration(seconds: 5));
       await log.event('init', 'voice store ok');
     });
 
     await _runStep(5, 'TTS engine', () async {
-      _ttsService = TtsService(
-        audioHandler: _audioHandler,
-        cloudTts: _cloudTtsService,
-        voiceStore: _neuralVoiceStore,
-      );
       await _ttsService.init().timeout(const Duration(seconds: 10));
       await log.event('init', 'tts ok');
     });
 
     await _runStep(6, 'Voice catalog', () async {
-      _catalogService = TtsCatalogService(ttsService: _ttsService);
       await _catalogService.refresh().timeout(const Duration(seconds: 5));
       await log.event('init', 'catalog ok (${_catalogService.catalog.languages.length} langs)');
     });

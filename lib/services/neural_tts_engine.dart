@@ -118,18 +118,14 @@ class NeuralTtsEngine {
       _toWorker = message;
       return;
     }
+    if (message == null) {
+      // onExit: the worker isolate is gone.
+      _workerDied('Offline voice worker stopped unexpectedly');
+      return;
+    }
     if (message is List) {
       final text = message.isEmpty ? 'worker failed' : '${message.first}';
-      _lastError = text;
-      log.error('neural: worker error/exit: $text');
-      final pendingReady = _readyCompleter;
-      if (pendingReady != null && !pendingReady.isCompleted) {
-        pendingReady.completeError(StateError(text));
-      }
-      for (final entry in _pending.values) {
-        if (!entry.isCompleted) entry.completeError(StateError(text));
-      }
-      _pending.clear();
+      _workerDied(text);
       return;
     }
     if (message is! Map) return;
@@ -179,6 +175,46 @@ class NeuralTtsEngine {
       log.error('neural/worker synth error: ${message['error']}');
       completer.completeError(StateError('${message['error']}'));
     }
+  }
+
+  /// The worker is dead: forget it so the next request starts a fresh one
+  /// instead of sending messages to a port nobody listens to (which used to
+  /// time out after 90 s, every time, until the app was restarted).
+  void _workerDied(String text) {
+    _lastError = text;
+    log.error('neural: worker error/exit: $text');
+    final pendingReady = _readyCompleter;
+    if (pendingReady != null && !pendingReady.isCompleted) {
+      pendingReady.completeError(StateError(text));
+    }
+    for (final entry in _pending.values) {
+      if (!entry.isCompleted) entry.completeError(StateError(text));
+    }
+    _pending.clear();
+    _fromWorker?.close();
+    _fromWorker = null;
+    _isolate = null;
+    _toWorker = null;
+    _readyCompleter = null;
+    _readyFuture = null;
+  }
+
+  /// Stops the worker so the next synth re-reads which voices are downloaded.
+  /// Call after downloading or deleting a voice.
+  Future<void> reset() async {
+    _isolate?.kill(priority: Isolate.immediate);
+    _fromWorker?.close();
+    for (final entry in _pending.values) {
+      if (!entry.isCompleted) {
+        entry.completeError(StateError('Offline voice engine was reset'));
+      }
+    }
+    _pending.clear();
+    _isolate = null;
+    _fromWorker = null;
+    _toWorker = null;
+    _readyCompleter = null;
+    _readyFuture = null;
   }
 
   Future<NeuralClip> synthesize({
@@ -323,8 +359,12 @@ void _neuralWorkerMain(List<Object?> args) {
     return engines.putIfAbsent(
       voiceId,
       () {
-        final fileMap =
-            (voices[voiceId] as Map).cast<String, String>();
+        final voiceEntry = voices[voiceId];
+        if (voiceEntry == null) {
+          throw StateError(
+              'Voice $voiceId is not loaded yet. Please try again.');
+        }
+        final fileMap = (voiceEntry as Map).cast<String, String>();
         lg('I', 'loading model: ${fileMap['model']}');
         final modelFile = File(fileMap['model']!);
         lg('I', 'model file size: ${modelFile.existsSync() ? modelFile.lengthSync() : 'MISSING'} B');
@@ -339,7 +379,7 @@ void _neuralWorkerMain(List<Object?> args) {
                 model: fileMap['model']!,
                 tokens: fileMap['tokens']!,
               ),
-              numThreads: 0,
+              numThreads: 2,
             ),
             maxNumSentences: 1,
           ),

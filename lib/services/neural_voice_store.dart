@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:archive/archive.dart';
+import 'package:archive/archive_io.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
@@ -157,12 +157,17 @@ class NeuralVoiceStore extends ChangeNotifier {
     );
 
     final tempFile = File('$dir/download.tar.bz2');
+    try {
+      if (tempFile.existsSync()) tempFile.deleteSync();
+    } catch (_) {}
 
     try {
       final client = http.Client();
+      IOSink? sink;
       try {
         final request = http.Request('GET', Uri.parse(spec.url));
-        final response = await client.send(request);
+        final response =
+            await client.send(request).timeout(const Duration(seconds: 30));
         if (response.statusCode != 200) {
           throw StateError(
             'HTTP ${response.statusCode} downloading ${spec.url.split('/').last}',
@@ -173,25 +178,36 @@ class NeuralVoiceStore extends ChangeNotifier {
         final total = contentLength != null && contentLength > 0
             ? contentLength
             : spec.size;
-        final sink = tempFile.openWrite();
+        sink = tempFile.openWrite();
         var received = 0;
-        await for (final chunk in response.stream) {
-          sink.add(chunk);
+        var lastReported = 0.0;
+
+        // Count bytes as they stream past. addStream() respects back-pressure,
+        // so the network can never outrun the disk and pile up in memory.
+        final counted = response.stream.map((chunk) {
           received += chunk.length;
-          if (total > 0) {
-            await _set(
-              voiceId,
-              DownloadedVoiceStatus(
-                status: NeuralVoiceStatus.downloading,
-                progress: (received / total).clamp(0.0, 0.99),
-              ),
+          final p = (received / total).clamp(0.0, 0.99).toDouble();
+          // Throttle UI updates: one rebuild per ~1% instead of per chunk.
+          if (p - lastReported >= 0.01) {
+            lastReported = p;
+            _status[voiceId] = DownloadedVoiceStatus(
+              status: NeuralVoiceStatus.downloading,
+              progress: p,
             );
+            notifyListeners();
           }
-        }
+          return chunk;
+        });
+        // Abort if the connection stalls for 30 s.
+        await sink.addStream(counted.timeout(const Duration(seconds: 30)));
         await sink.close();
+        sink = null;
         await log.event(
             'download', 'streamed $received bytes (Content-Length: $total)');
       } finally {
+        try {
+          await sink?.close();
+        } catch (_) {}
         client.close();
       }
 
@@ -203,25 +219,12 @@ class NeuralVoiceStore extends ChangeNotifier {
         ),
       );
 
-      // Extract in a background isolate so the UI never freezes.
+      // Extract in a background isolate, streaming from disk to disk.
+      // Nothing is ever held fully in memory (the old code kept several
+      // copies of the archive in RAM, which could get the app killed).
       final extractDir = dir;
-      final extractPath = tempFile.path;
-
-      await Isolate.run(() {
-        final bz2Bytes = File(extractPath).readAsBytesSync();
-        File(extractPath).deleteSync();
-        final bz2 = BZip2Decoder().decodeBytes(Uint8List.fromList(bz2Bytes));
-        final tar = TarDecoder().decodeBytes(bz2);
-
-        for (final entry in tar.files) {
-          final name = entry.name.split('/').last;
-          if (name.endsWith('.onnx')) {
-            File('$extractDir/model.onnx').writeAsBytesSync(entry.content);
-          } else if (name == 'tokens.txt') {
-            File('$extractDir/tokens.txt').writeAsBytesSync(entry.content);
-          }
-        }
-      });
+      final archivePath = tempFile.path;
+      await Isolate.run(() => extractVoiceArchive(archivePath, extractDir));
 
       final modelFile = File('$dir/model.onnx');
       final tokensFile = File('$dir/tokens.txt');
@@ -280,4 +283,110 @@ String neuralVoiceSizeLabel(int bytes) {
   return mb >= 1024
       ? '${(mb / 1024).toStringAsFixed(1)} GB'
       : '${mb.round()} MB';
+}
+
+
+/// Streams a `.tar.bz2` voice package to disk and pulls out only the model
+/// (`*.onnx`) and `tokens.txt`. Runs inside a background isolate.
+///
+/// 1. bzip2 -> temporary .tar file on disk (streamed, small memory use).
+/// 2. Walk the tar headers and copy just the two files we need, in 1 MB
+///    pieces. The large `espeak-ng-data` folder in the package is skipped.
+Future<void> extractVoiceArchive(String archivePath, String outDir) async {
+  final tarPath = '$archivePath.tar';
+  final input = InputFileStream(archivePath);
+  final output = OutputFileStream(tarPath);
+  try {
+    BZip2Decoder().decodeStream(input, output);
+  } finally {
+    input.closeSync();
+    await output.close();
+  }
+  try {
+    File(archivePath).deleteSync();
+  } catch (_) {}
+
+  final tar = File(tarPath).openSync();
+  try {
+    final length = tar.lengthSync();
+    final header = Uint8List(512);
+    String? longName;
+    var pos = 0;
+    while (pos + 512 <= length) {
+      tar.setPositionSync(pos);
+      if (tar.readIntoSync(header) < 512) break;
+      if (header.every((b) => b == 0)) break; // end-of-archive marker
+
+      var name = _tarString(header, 0, 100);
+      final prefix = _tarString(header, 345, 155);
+      if (prefix.isNotEmpty) name = '$prefix/$name';
+      final size =
+          int.tryParse(_tarString(header, 124, 12).trim(), radix: 8) ?? 0;
+      final type = header[156];
+      final dataStart = pos + 512;
+      final padded = ((size + 511) ~/ 512) * 512;
+
+      if (type == 0x4C) {
+        // GNU long file name: the data block holds the real name.
+        tar.setPositionSync(dataStart);
+        final buf = tar.readSync(size);
+        longName = _tarString(Uint8List.fromList(buf), 0, buf.length);
+      } else if (type == 0x30 || type == 0) {
+        final full = longName ?? name;
+        longName = null;
+        final base = full.split('/').last;
+        String? target;
+        if (base.endsWith('.onnx')) {
+          target = 'model.onnx';
+        } else if (base == 'tokens.txt') {
+          target = 'tokens.txt';
+        }
+        if (target != null) {
+          _copyTarRange(tar, dataStart, size, '$outDir/$target');
+        }
+      } else {
+        longName = null;
+      }
+      pos = dataStart + padded;
+    }
+  } finally {
+    tar.closeSync();
+    try {
+      File(tarPath).deleteSync();
+    } catch (_) {}
+  }
+}
+
+String _tarString(Uint8List bytes, int offset, int length) {
+  var end = offset;
+  final limit = offset + length;
+  while (end < limit && end < bytes.length && bytes[end] != 0) {
+    end++;
+  }
+  return String.fromCharCodes(bytes.sublist(offset, end));
+}
+
+void _copyTarRange(RandomAccessFile tar, int start, int size, String target) {
+  final partPath = '$target.part';
+  final out = File(partPath).openSync(mode: FileMode.write);
+  try {
+    tar.setPositionSync(start);
+    var remaining = size;
+    final buffer = Uint8List(1 << 20);
+    while (remaining > 0) {
+      final want = remaining < buffer.length ? remaining : buffer.length;
+      final got = tar.readIntoSync(buffer, 0, want);
+      if (got <= 0) break;
+      out.writeFromSync(buffer, 0, got);
+      remaining -= got;
+    }
+  } finally {
+    out.closeSync();
+  }
+  final f = File(partPath);
+  if (f.lengthSync() != size) {
+    f.deleteSync();
+    throw StateError('Voice archive is truncated or corrupt.');
+  }
+  f.renameSync(target);
 }

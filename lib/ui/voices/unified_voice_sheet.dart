@@ -194,6 +194,7 @@ List<Widget> _buildOfflineVoices(
             }
             return;
           }
+          await tts.resetNeural();
           if (!context.mounted) return;
           final sid = TtsService.neuralSidForVoiceId(spec.id);
           await settings.setNeuralVoiceSid(spec.language, sid);

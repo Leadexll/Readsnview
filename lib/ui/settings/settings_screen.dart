@@ -13,6 +13,7 @@ import '../voices/voice_install_sheet.dart';
 import '../voices/unified_voice_sheet.dart';
 import '../voices/voice_picker_sheet.dart';
 import 'debug_log_screen.dart';
+import 'manage_voice_downloads_screen.dart';
 import 'pronunciation_dictionary_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -63,6 +64,19 @@ class SettingsScreen extends StatelessWidget {
             title: Text(l10n.installVoiceData),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => showVoiceInstallSheet(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.folder_delete_outlined),
+            title: const Text('Manage voice downloads'),
+            subtitle: const Text('See and delete offline voices'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const ManageVoiceDownloadsScreen(),
+                ),
+              );
+            },
           ),
           ListTile(
             leading: const Icon(Icons.settings_voice_outlined),

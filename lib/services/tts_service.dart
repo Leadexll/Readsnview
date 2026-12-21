@@ -62,6 +62,9 @@ class TtsService extends ChangeNotifier {
   bool get isNeuralConfigured => _neuralLanguage == 'en';
   String? get neuralError => _neural.lastError;
 
+  /// Restart the offline engine so newly downloaded voices are picked up.
+  Future<void> resetNeural() => _neural.reset();
+
   static int neuralSidForVoiceId(String voiceId) {
     if (voiceId == 'en-gb-northern-male') return 9;
     return 6;
