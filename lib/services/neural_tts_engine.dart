@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
-import '../services/log.dart';
+import '../core/debug_log.dart';
 import '../models/neural_config.dart';
 
 class NeuralTtsEngine extends ChangeNotifier {

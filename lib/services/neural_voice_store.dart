@@ -7,7 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
-import '../services/log.dart';
+import '../core/debug_log.dart';
 import '../services/neural_tts_engine.dart';
 
 enum NeuralVoiceStatus {
