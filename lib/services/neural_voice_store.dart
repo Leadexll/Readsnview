@@ -1,4 +1,4 @@
-import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -7,154 +7,40 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
-import '../core/debug_log.dart';
-import 'neural_voice_manifest.dart';
+import '../services/log.dart';
+import '../services/neural_tts_engine.dart';
 
 enum NeuralVoiceStatus {
   notDownloaded,
   downloading,
   downloaded,
-  error,
 }
 
 class DownloadedVoiceStatus {
-  const DownloadedVoiceStatus({
-    required this.status,
-    required this.progress,
-    this.error,
-  });
-
   final NeuralVoiceStatus status;
   final double progress;
-  final String? error;
-
-  bool get isDownloaded => status == NeuralVoiceStatus.downloaded;
+  DownloadedVoiceStatus({required this.status, required this.progress});
 }
 
 class NeuralVoiceStore extends ChangeNotifier {
   final Map<String, DownloadedVoiceStatus> _status = {};
-  final Map<String, bool> _available = {};
-  String? _downloading;
+  
+  // Expose status for UI
+  DownloadedVoiceStatus statusFor(String voiceId) => 
+      _status[voiceId] ?? DownloadedVoiceStatus(status: NeuralVoiceStatus.notDownloaded, progress: 0.0);
 
-  static String? _rootDir;
+  Future<void> downloadVoice(
+    String voiceId, {
+    required NeuralVoiceSpec spec,
+  }) async {
+    final dir = await _getVoiceDir(voiceId);
+    if (!dir.existsSync()) dir.createSync(recursive: true);
 
-  static Future<String> get rootDir async =>
-      _rootDir ??= '${(await getApplicationSupportDirectory()).path}/tts_models';
-
-  NeuralVoiceStore() {
-    for (final spec in neuralVoiceManifest) {
-      _status[spec.id] = const DownloadedVoiceStatus(
-        status: NeuralVoiceStatus.notDownloaded,
-        progress: 0,
-      );
-    }
-  }
-
-  /// Whether the catalog file for [voiceId] was confirmed reachable.
-  /// Null means "not checked yet".
-  bool? getVoiceAvailable(String voiceId) {
-    final spec = neuralVoiceById(voiceId);
-    if (spec == null) return false;
-    return _available[voiceId];
-  }
-
-  /// Sends a HEAD request to confirm the catalog file exists. Never throws.
-  Future<bool> checkVoiceAvailable(String voiceId) async {
-    final spec = neuralVoiceById(voiceId);
-    if (spec == null) return false;
-    final cached = _available[voiceId];
-    if (cached != null) return cached;
-    try {
-      final client = http.Client();
-      try {
-        final request = http.Request('HEAD', Uri.parse(spec.url));
-        final response = await client.send(request);
-        final ok = response.statusCode == 200;
-        _available[voiceId] = ok;
-        await log.event('voice', 'HEAD $voiceId -> ${response.statusCode} ok=$ok');
-        return ok;
-      } finally {
-        client.close();
-      }
-    } catch (e, st) {
-      await log.error('HEAD check failed for $voiceId: $e', st);
-      _available[voiceId] = false;
-      return false;
-    }
-  }
-
-  /// Pre-check availability for voices that are not yet downloaded.
-  Future<void> refreshAvailable() async {
-    for (final spec in neuralVoiceManifest) {
-      if (_status[spec.id]?.isDownloaded ?? false) continue;
-      await checkVoiceAvailable(spec.id);
-    }
-    notifyListeners();
-  }
-
-  DownloadedVoiceStatus statusOf(String voiceId) =>
-      _status[voiceId] ??
-      const DownloadedVoiceStatus(
-        status: NeuralVoiceStatus.notDownloaded,
-        progress: 0,
-      );
-
-  List<NeuralVoiceSpec> voicesForLanguage(String language) =>
-      neuralVoiceManifest.where((s) => s.language == language).toList();
-
-  Future<String> voiceDir(NeuralVoiceSpec spec) async =>
-      '${await rootDir}/${spec.dirName}';
-
-  Future<bool> isDownloaded(String voiceId) async {
-    final spec = neuralVoiceById(voiceId);
-    if (spec == null) return false;
-    final dir = await voiceDir(spec);
-    return File('$dir/${spec.modelFileName}').existsSync() &&
-        File('$dir/${spec.tokensFileName}').existsSync();
-  }
-
-  Future<void> refreshStatus() async {
-    for (final spec in neuralVoiceManifest) {
-      final downloaded = await isDownloaded(spec.id);
-      _status[spec.id] = downloaded
-          ? const DownloadedVoiceStatus(
-              status: NeuralVoiceStatus.downloaded, progress: 1)
-          : const DownloadedVoiceStatus(
-              status: NeuralVoiceStatus.notDownloaded, progress: 0);
-    }
-    await log.event('voice', 'refresh done');
-    notifyListeners();
-  }
-
-  Future<void> _set(String voiceId, DownloadedVoiceStatus s) async {
-    _status[voiceId] = s;
-    notifyListeners();
-  }
-
-  Future<void> download(String voiceId) async {
-    final spec = neuralVoiceById(voiceId);
-    if (spec == null) {
-      await log.error('download: unknown voice $voiceId');
-      return;
-    }
-    if (_downloading != null) {
-      await log.warn('download: already downloading $_downloading');
-      throw StateError(
-          'Already downloading $_downloading. Wait for it to finish.');
-    }
-    _downloading = voiceId;
-
-    await log.event('download', 'start $voiceId');
-    final dir = await voiceDir(spec);
-    await Directory(dir).create(recursive: true);
-
-    await _set(
-      voiceId,
-      const DownloadedVoiceStatus(
-        status: NeuralVoiceStatus.downloading,
-        progress: 0,
-      ),
+    _status[voiceId] = DownloadedVoiceStatus(
+      status: NeuralVoiceStatus.downloading,
+      progress: 0.0,
     );
+    notifyListeners();
 
     final tempFile = File('$dir/download.tar.bz2');
     try {
@@ -182,12 +68,9 @@ class NeuralVoiceStore extends ChangeNotifier {
         var received = 0;
         var lastReported = 0.0;
 
-        // Count bytes as they stream past. addStream() respects back-pressure,
-        // so the network can never outrun the disk and pile up in memory.
         final counted = response.stream.map((chunk) {
           received += chunk.length;
           final p = (received / total).clamp(0.0, 0.99).toDouble();
-          // Throttle UI updates: one rebuild per ~1% instead of per chunk.
           if (p - lastReported >= 0.01) {
             lastReported = p;
             _status[voiceId] = DownloadedVoiceStatus(
@@ -198,7 +81,7 @@ class NeuralVoiceStore extends ChangeNotifier {
           }
           return chunk;
         });
-        // Abort if the connection stalls for 30 s.
+        
         await sink.addStream(counted.timeout(const Duration(seconds: 30)));
         await sink.close();
         sink = null;
@@ -211,87 +94,53 @@ class NeuralVoiceStore extends ChangeNotifier {
         client.close();
       }
 
-      await _set(
-        voiceId,
-        const DownloadedVoiceStatus(
-          status: NeuralVoiceStatus.downloading,
-          progress: 0.99,
-        ),
+      _status[voiceId] = DownloadedVoiceStatus(
+        status: NeuralVoiceStatus.downloading,
+        progress: 0.99,
       );
+      notifyListeners();
 
-      // Extract in a background isolate, streaming from disk to disk.
-      // Nothing is ever held fully in memory (the old code kept several
-      // copies of the archive in RAM, which could get the app killed).
-      final extractDir = dir;
+      final extractDir = dir.path;
       final archivePath = tempFile.path;
       await runVoiceExtraction(archivePath, extractDir);
 
       final modelFile = File('$dir/model.onnx');
       final tokensFile = File('$dir/tokens.txt');
-      if (!modelFile.existsSync() || modelFile.lengthSync() == 0) {
-        throw StateError(
-            'model.onnx missing or empty after extraction.');
-      }
-      if (!tokensFile.existsSync() || tokensFile.lengthSync() == 0) {
-        throw StateError('tokens.txt missing or empty after extraction.');
-      }
-
-      await _set(
-        voiceId,
-        const DownloadedVoiceStatus(
+      
+      if (modelFile.existsSync() && tokensFile.existsSync()) {
+        _status[voiceId] = DownloadedVoiceStatus(
           status: NeuralVoiceStatus.downloaded,
-          progress: 1,
-        ),
-      );
-      await log.event('download',
-          'done $voiceId model=${modelFile.lengthSync()}B tokens=${tokensFile.lengthSync()}B');
-    } catch (e, st) {
-      await log.error('download $voiceId failed: $e', st);
-      try {
-        await tempFile.delete();
-      } catch (_) {}
-      await _set(
-        voiceId,
-        DownloadedVoiceStatus(
-          status: NeuralVoiceStatus.error,
-          progress: 0,
-          error: '$e',
-        ),
+          progress: 1.0,
+        );
+      } else {
+        throw StateError('Extraction failed: files missing');
+      }
+    } catch (e) {
+      log.error('download failed: $e');
+      _status[voiceId] = DownloadedVoiceStatus(
+        status: NeuralVoiceStatus.notDownloaded,
+        progress: 0.0,
       );
       rethrow;
     } finally {
-      _downloading = null;
+      if (tempFile.existsSync()) tempFile.deleteSync();
+      notifyListeners();
     }
   }
 
-  Future<void> delete(NeuralVoiceSpec spec) async {
-    final dir = await voiceDir(spec);
-    final d = Directory(dir);
-    if (d.existsSync()) await d.delete(recursive: true);
-    await _set(
-      spec.id,
-      const DownloadedVoiceStatus(
-        status: NeuralVoiceStatus.notDownloaded,
-        progress: 0,
-      ),
-    );
+  Future<Directory> _getVoiceDir(String voiceId) async {
+    final appDir = await getApplicationDocumentsDirectory();
+    return Directory('${appDir.path}/neural_voices/$voiceId');
+  }
+
+  Future<String> formatSize(int bytes) async {
+    final mb = bytes / 1024 / 1024;
+    return mb >= 1024
+        ? '${(mb / 1024).toStringAsFixed(1)} GB'
+        : '${mb.round()} MB';
   }
 }
 
-String neuralVoiceSizeLabel(int bytes) {
-  final mb = bytes / (1024 * 1024);
-  return mb >= 1024
-      ? '${(mb / 1024).toStringAsFixed(1)} GB'
-      : '${mb.round()} MB';
-}
-
-
-/// Streams a `.tar.bz2` voice package to disk and pulls out only the model
-/// (`*.onnx`) and `tokens.txt`. Runs inside a background isolate.
-///
-/// 1. bzip2 -> temporary .tar file on disk (streamed, small memory use).
-/// 2. Walk the tar headers and copy just the two files we need, in 1 MB
-///    pieces. The large `espeak-ng-data` folder in the package is skipped.
 Future<void> extractVoiceArchive(String archivePath, String outDir) async {
   final tarPath = '$archivePath.tar';
   final input = InputFileStream(archivePath);
@@ -315,7 +164,7 @@ Future<void> extractVoiceArchive(String archivePath, String outDir) async {
     while (pos + 512 <= length) {
       tar.setPositionSync(pos);
       if (tar.readIntoSync(header) < 512) break;
-      if (header.every((b) => b == 0)) break; // end-of-archive marker
+      if (header.every((b) => b == 0)) break; 
 
       var name = _tarString(header, 0, 100);
       final prefix = _tarString(header, 345, 155);
@@ -327,7 +176,6 @@ Future<void> extractVoiceArchive(String archivePath, String outDir) async {
       final padded = ((size + 511) ~/ 512) * 512;
 
       if (type == 0x4C) {
-        // GNU long file name: the data block holds the real name.
         tar.setPositionSync(dataStart);
         final buf = tar.readSync(size);
         longName = _tarString(Uint8List.fromList(buf), 0, buf.length);
@@ -391,7 +239,15 @@ void _copyTarRange(RandomAccessFile tar, int start, int size, String target) {
   f.renameSync(target);
 }
 
-/// Must stay top-level so the isolate closure cannot capture this.
+class NeuralVoiceSpec {
+  final String id;
+  final String url;
+  final int size;
+  NeuralVoiceSpec({required this.id, required this.url, required this.size});
+}
+
+/// Runs [extractVoiceArchive] in a background isolate. Must stay top-level so
+/// the closure cannot capture `this` (which cannot be sent to an isolate).
 Future<void> runVoiceExtraction(String archivePath, String outDir) {
   return Isolate.run(() => extractVoiceArchive(archivePath, outDir));
 }
