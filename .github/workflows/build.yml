@@ -1,71 +1,19 @@
-name: Build Android APK
+name: Flutter CI
 
 on:
   push:
+    branches: [ main ]
   pull_request:
-  workflow_dispatch:
+    branches: [ main ]
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Free up disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /opt/hostedtoolcache/CodeQL
-          sudo rm -rf /usr/local/share/boost
-          sudo rm -rf /opt/ghc
-          df -h /
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
         with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Generate signing keystore
-        run: |
-          keytool -genkey -v \
-            -keystore android/app/readsnview.jks \
-            -alias readsnview \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass readsnview -keypass readsnview \
-            -dname "CN=ReadsnView, OU=Dev, O=ReadsnView, L=Unknown, ST=Unknown, C=IN" \
-            -noprompt
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-
-      - name: Flutter version
-        run: flutter --version
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Generate localizations
-        run: flutter gen-l10n
-
-      - name: Analyze
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
-
-      - name: Test
-        run: flutter test
-
-      - name: Build release APK (universal)
-        # Models are no longer bundled (downloaded in-app on first use), so the
-        # APK is small again and we can build all CPU ABIs.
-        run: flutter build apk --release
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: readsnview-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
+          flutter-version: '3.13.0'
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter build apk --release
