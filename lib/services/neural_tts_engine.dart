@@ -140,7 +140,7 @@ class NeuralTtsEngine extends ChangeNotifier {
     if (voiceEntry == null) {
       throw StateError('Voice $voiceId is not loaded yet. Please try again.');
     }
-    final fileMap = (voiceEntry as Map).cast<String, String>();
+    final fileMap = Map<String, dynamic>.from(voiceEntry);
     
     return {
       'model': fileMap['model']!,

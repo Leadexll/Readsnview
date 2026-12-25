@@ -29,6 +29,19 @@ class NeuralVoiceStore extends ChangeNotifier {
   DownloadedVoiceStatus statusFor(String voiceId) => 
       _status[voiceId] ?? DownloadedVoiceStatus(status: NeuralVoiceStatus.notDownloaded, progress: 0.0);
 
+  /// Refresh the status of all voices
+  void refreshStatus() {
+    for (final entry in _status.entries) {
+      final voiceId = entry.key;
+      final isDownloaded = entry.value.status.isDownloaded;
+      _status[voiceId] = DownloadedVoiceStatus(
+        status: isDownloaded ? NeuralVoiceStatus.downloaded : NeuralVoiceStatus.notDownloaded,
+        progress: isDownloaded ? 1.0 : 0.0,
+      );
+    }
+    notifyListeners();
+  }
+
   Future<void> downloadVoice(
     String voiceId, {
     required NeuralVoiceSpec spec,

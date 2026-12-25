@@ -64,15 +64,15 @@ class TtsService extends ChangeNotifier {
 
   /// Restart the offline engine so newly downloaded voices are picked up.
   Future<void> resetNeural() => _neural.reset();
-+
-+  /// Public helper used by UI when a voice or language change occurs.
-+  /// It resets the neural engine before applying the new configuration,
-+  /// guaranteeing a fresh isolate that reads the latest model files.
-+  Future<void> selectVoice(String languageCode, {int? sid}) async {
-+    await resetNeural();
-+    final normalizedSid = sid ?? (languageCode == 'en' ? 6 : 0);
-+    configureNeural(languageCode: languageCode, sid: normalizedSid);
-+  }
+
+  /// Public helper used by UI when a voice or language change occurs.
+  /// It resets the neural engine before applying the new configuration,
+  /// guaranteeing a fresh isolate that reads the latest model files.
+  Future<void> selectVoice(String languageCode, {int? sid}) async {
+    await resetNeural();
+    final normalizedSid = sid ?? (languageCode == 'en' ? 6 : 0);
+    configureNeural(languageCode: languageCode, sid: normalizedSid);
+  }
 
   static int neuralSidForVoiceId(String voiceId) {
     if (voiceId == 'en-gb-northern-male') return 9;
