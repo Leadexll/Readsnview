@@ -4,7 +4,7 @@ publish_to: "none"
 version: 1.0.0+1
 
 environment:
-  sdk: ">=3.14.0 <4.0.0"
+  sdk: ">=3.0.0 <4.0.0"
 
 dependencies:
   flutter:
@@ -13,39 +13,27 @@ dependencies:
     sdk: flutter
   intl: 0.20.3
   cupertino_icons: 1.0.9
-  # PDF rendering + text extraction
   pdfrx: 3.7.0
-  # Text-to-speech
   flutter_tts: 4.2.5
-  # Bundled offline neural TTS (Kokoro English, Piper Tamil)
   sherpa_onnx: 2.0.4
   piper_phonemize: 1.6.1
   just_audio: 0.10.6
-  # Background audio / media notification
   audio_service: 0.18.19
-  # Document import (DOCX/EPUB containers)
   archive: 4.7.1
   xml: 7.2.0
   html: 0.15.8
-  # Local database
   sqflite: 2.4.7
   path: 1.9.1
   path_provider: 2.1.6
-  # File import / share-in
   file_picker: 8.3.7
   receive_sharing_intent: 1.9.0
-  # State & utilities
   provider: 6.1.6
   uuid: 4.7.0
   collection: 1.19.1
   shared_preferences: 2.5.6
-  # Secure API key storage for cloud TTS (BYOK)
   flutter_secure_storage: 9.2.4
-  # Unicode NFC normalization for Tamil text cleanup before TTS
   unorm_dart: 0.3.4
-  # Offline OCR for broken/scanned PDF pages (Tesseract `tam` for Tamil)
   tesseract_ocr: 0.6.0
-  # HTTP client for cloud TTS APIs (caret: pdfrx_engine requires ^1.6.0)
   http: ^1.6.0
 
 dev_dependencies:
@@ -57,13 +45,6 @@ flutter:
   uses-material-design: true
   generate: true
   assets:
-    # Legal/attribution notices only. Offline voice models are streamed to the
-    # device on first use (see services/neural_voice_store.dart), not bundled.
     - assets/notices/
-    # Offline OCR (Tesseract). The Tamil traineddata is bundled so OCR works
-    # with no network and no API key. OcrService stages these into app support
-    # on first use and hands Tesseract that directory explicitly;
-    # tessdata_config.json lists the bundled files (the plugin's contract for
-    # the same bundle).
     - assets/tessdata_config.json
     - assets/tessdata/tam.traineddata
