@@ -15,6 +15,7 @@ import 'cloud_voice_settings.dart';
 import 'language_names.dart';
 import 'neural_tts_engine.dart';
 import 'neural_voice_store.dart';
+import 'text_cleanup.dart';
 
 enum TtsState { stopped, playing, paused }
 
@@ -66,14 +67,47 @@ class TtsService extends ChangeNotifier {
   Future<void> resetNeural() => _neural.reset();
 
   static int neuralSidForVoiceId(String voiceId) {
-    if (voiceId == 'en-gb-northern-male') return 9;
-    return 6;
+    switch (voiceId) {
+      case 'en-gb-northern-male':
+        return 9;
+      case 'en-us-amy':
+        return 10;
+      case 'en-us-lessac':
+        return 11;
+      case 'en-us-joe':
+        return 12;
+      case 'en-gb-alba':
+        return 13;
+      case 'en-gb-cori':
+        return 14;
+      case 'en-gb-alan':
+        return 15;
+      default:
+        return 6;
+    }
   }
 
   static String neuralVoiceIdFor(String languageCode, int sid) {
     final code = languageSubtag(languageCode);
-    if (code == 'en') return sid == 9 ? 'en-gb-northern-male' : 'en-us-ryan';
-    return '';
+    if (code != 'en') return '';
+    switch (sid) {
+      case 9:
+        return 'en-gb-northern-male';
+      case 10:
+        return 'en-us-amy';
+      case 11:
+        return 'en-us-lessac';
+      case 12:
+        return 'en-us-joe';
+      case 13:
+        return 'en-gb-alba';
+      case 14:
+        return 'en-gb-cori';
+      case 15:
+        return 'en-gb-alan';
+      default:
+        return 'en-us-ryan';
+    }
   }
 
   String get neuralVoiceId => _neuralVoiceId;
@@ -354,10 +388,14 @@ class TtsService extends ChangeNotifier {
   }) async {
     final service = await _currentCloudTts();
     if (service == null) return 'Cloud TTS not configured';
+    final isTamil = languageSubtag(languageCode) == 'ta';
+    final sampleText = isTamil
+        ? 'வணக்கம், இது தேர்ந்தெடுக்கப்பட்ட குரலின் மாதிரி.'
+        : 'Hello, this is a sample of the selected voice.';
     try {
       final audio = await service.synthesize(
         providerId: 'google',
-        text: 'Hello, this is a sample of the selected voice.',
+        text: TextCleanup.nfc(sampleText),
         languageCode: languageCode,
         voiceName: voiceName,
         speed: 1.0,
@@ -555,6 +593,21 @@ class TtsService extends ChangeNotifier {
     if (session == _session && _state == TtsState.playing) _finish();
   }
 
+  static final RegExp _voiceLocalePrefix = RegExp(r'^([a-z]{2,3}-[A-Z]{2})-');
+
+  static String _deriveCloudLocale({
+    required String configuredLocale,
+    required String voiceName,
+    required String languageSubtagFallback,
+  }) {
+    if (configuredLocale.isNotEmpty) return configuredLocale;
+    final match = _voiceLocalePrefix.firstMatch(voiceName);
+    if (match != null) return match.group(1)!;
+    if (languageSubtagFallback == 'en') return 'en-US';
+    if (languageSubtagFallback == 'ta') return 'ta-IN';
+    return languageSubtagFallback;
+  }
+
   /// Cloud: chunk, synthesize+play with timeline.
   Future<void> _playChunkedCloud(int session) async {
     final service = await _currentCloudTts();
@@ -562,18 +615,19 @@ class TtsService extends ChangeNotifier {
       await _speakSystemLoop(session);
       return;
     }
-    final languageCode = _cloudLocale.isNotEmpty
-        ? _cloudLocale
-        : (_cloudLanguage == 'en' ? 'en-US' : 'ta-IN');
+    final languageCode = _deriveCloudLocale(
+      configuredLocale: _cloudLocale,
+      voiceName: _cloudVoiceName,
+      languageSubtagFallback: _cloudLanguage,
+    );
 
-    // NFC-normalize Tamil text
     final bool isTamil = languageSubtag(languageCode) == 'ta';
 
     final chunks = ChunkBuilder.build(_words, startWordIndex: _currentWordIndex);
     await log.event('tts', 'cloud chunks=${chunks.length} lang=$languageCode voice=$_cloudVoiceName tamil=$isTamil');
 
     String textOf(int index) =>
-        _pronounced(chunks[index].map((w) => w.text).join(' '));
+        TextCleanup.nfc(_pronounced(chunks[index].map((w) => w.text).join(' ')));
 
     Future<Uint8List> synthChunk(int index) async {
       final text = textOf(index);

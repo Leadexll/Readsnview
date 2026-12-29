@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/theme/app_theme.dart';
 import 'language_names.dart';
+import 'text_cleanup.dart';
 
 /// A remembered voice choice for one language.
 class VoiceChoice {
@@ -399,8 +400,15 @@ class SettingsController extends ChangeNotifier {
 
   // ---- Pronunciation dictionary (word -> replacement spelling) ----
 
-  /// Lower-case key used for lookups (TTS engines are case-insensitive).
-  static String _pronKey(String word) => word.trim().toLowerCase();
+  /// Lower-case NFC-normalized key used for lookups (TTS engines are case-insensitive).
+  static String _pronKey(String word) =>
+      TextCleanup.nfc(word.trim()).toLowerCase();
+
+  static final RegExp _pronTokenParts = RegExp(
+    r'^([^\p{L}\p{M}\p{N}]*)([\p{L}\p{M}\p{N}]+)(.*)$',
+    unicode: true,
+    dotAll: true,
+  );
 
   /// Immutable snapshot of the pronunciation dictionary.
   Map<String, String> get pronunciations =>
@@ -415,20 +423,22 @@ class SettingsController extends ChangeNotifier {
       _pronunciations[_pronKey(word)] ?? word;
 
   /// Applies the dictionary to a whole utterance, replacing each whitespace
-  /// token that has an entry. Non-word punctuation stays in place.
+  /// token that has an entry. Combining marks (e.g. Tamil vowel signs/pulli)
+  /// and surrounding punctuation are preserved.
   String applyPronunciations(String utterance) {
     if (_pronunciations.isEmpty) return utterance;
     return utterance.replaceAllMapped(
       RegExp(r'\S+'),
       (m) {
-        final token = m.group(0)!;
-        final lettersOnly =
-            token.replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
-        final replacement = _pronunciations[_pronKey(lettersOnly)];
+        final token = TextCleanup.nfc(m.group(0)!);
+        final match = _pronTokenParts.firstMatch(token);
+        if (match == null) return token;
+        final leading = match.group(1)!;
+        final core = match.group(2)!;
+        final trailing = match.group(3)!;
+        final replacement = _pronunciations[_pronKey(core)];
         if (replacement == null) return token;
-        // Keep trailing punctuation from the original token.
-        final trailing = token.substring(lettersOnly.length);
-        return '$replacement$trailing';
+        return '$leading$replacement$trailing';
       },
     );
   }

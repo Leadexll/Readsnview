@@ -117,15 +117,6 @@ Future<void> showUnifiedVoiceSheet(
                   voiceStore,
                   code,
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: Spacing.xs),
-                  child: Text(
-                    l10n.tamilOfflineVoiceComingSoon,
-                    style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                        ),
-                  ),
-                ),
 
                 const Divider(),
 
@@ -220,6 +211,18 @@ String _labelForKey(BuildContext context, String key) {
       return l10n.neuralVoiceEnglishUs;
     case 'neuralVoiceEnglishUk':
       return l10n.neuralVoiceEnglishUk;
+    case 'neuralVoiceEnglishUsAmy':
+      return l10n.neuralVoiceEnglishUsAmy;
+    case 'neuralVoiceEnglishUsLessac':
+      return l10n.neuralVoiceEnglishUsLessac;
+    case 'neuralVoiceEnglishUsJoe':
+      return l10n.neuralVoiceEnglishUsJoe;
+    case 'neuralVoiceEnglishUkAlba':
+      return l10n.neuralVoiceEnglishUkAlba;
+    case 'neuralVoiceEnglishUkCori':
+      return l10n.neuralVoiceEnglishUkCori;
+    case 'neuralVoiceEnglishUkAlan':
+      return l10n.neuralVoiceEnglishUkAlan;
     case 'neuralVoiceTamil':
       return l10n.neuralVoiceTamil;
     default:
@@ -283,8 +286,8 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
   String? _selectedLanguage;
   String _languageQuery = '';
   String _voiceQuery = '';
-  bool _playingSample = false;
-  String? _sampleError;
+  String? _playingSampleVoice;
+  final Map<String, String> _sampleErrors = {};
 
   @override
   void initState() {
@@ -427,8 +430,8 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
 
   Future<void> _playSample(String voiceName, String languageCode) async {
     setState(() {
-      _playingSample = true;
-      _sampleError = null;
+      _playingSampleVoice = voiceName;
+      _sampleErrors.remove(voiceName);
     });
     final tts = context.read<TtsService>();
     final err = await tts.playCloudSample(
@@ -437,9 +440,18 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
     );
     if (!mounted) return;
     setState(() {
-      _playingSample = false;
-      _sampleError = err;
+      if (_playingSampleVoice == voiceName) {
+        _playingSampleVoice = null;
+      }
+      if (err != null) {
+        _sampleErrors[voiceName] = err;
+      }
     });
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(err)),
+      );
+    }
   }
 
   @override
@@ -584,8 +596,8 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
                         isSelected: widget.currentVoice != null &&
                             voice.name == widget.currentVoice &&
                             voice.languageCode == selectedLang,
-                        playingSample: _playingSample,
-                        sampleError: _sampleError,
+                        playingSample: _playingSampleVoice == voice.name,
+                        sampleError: _sampleErrors[voice.name],
                         onTap: () =>
                             widget.onVoiceSelected(voice, selectedLang),
                         onPlaySample: () =>
@@ -652,8 +664,14 @@ class _CloudVoiceTile extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (sampleError != null)
-            Icon(Icons.error_outline,
-                size: 18, color: scheme.error)
+            IconButton(
+              icon: Icon(Icons.error_outline, size: 18, color: scheme.error),
+              tooltip: sampleError,
+              onPressed: onPlaySample,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(
+                  minWidth: 32, minHeight: 32),
+            )
           else if (playingSample)
             const SizedBox(
                 width: 16,

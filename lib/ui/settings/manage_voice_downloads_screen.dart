@@ -61,6 +61,18 @@ class ManageVoiceDownloadsScreen extends StatelessWidget {
         return l10n.neuralVoiceEnglishUs;
       case 'neuralVoiceEnglishUk':
         return l10n.neuralVoiceEnglishUk;
+      case 'neuralVoiceEnglishUsAmy':
+        return l10n.neuralVoiceEnglishUsAmy;
+      case 'neuralVoiceEnglishUsLessac':
+        return l10n.neuralVoiceEnglishUsLessac;
+      case 'neuralVoiceEnglishUsJoe':
+        return l10n.neuralVoiceEnglishUsJoe;
+      case 'neuralVoiceEnglishUkAlba':
+        return l10n.neuralVoiceEnglishUkAlba;
+      case 'neuralVoiceEnglishUkCori':
+        return l10n.neuralVoiceEnglishUkCori;
+      case 'neuralVoiceEnglishUkAlan':
+        return l10n.neuralVoiceEnglishUkAlan;
       default:
         return spec.id;
     }

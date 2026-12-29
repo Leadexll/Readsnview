@@ -98,7 +98,7 @@ class TamilTextHeuristics {
   static final RegExp _tamilLetter = RegExp(r'[\u0B80-\u0BFF]');
 
   static bool hasLoneVowelSign(String text) {
-    final chars = text.runes.toList();
+    final chars = TextCleanup.nfc(text).runes.toList();
     for (var i = 0; i < chars.length; i++) {
       if (!_loneVowelSigns.contains(chars[i])) continue;
       // A vowel sign is "lone" when it is not preceded by a Tamil base

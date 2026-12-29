@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:unorm_dart/unorm_dart.dart' as unorm;
 
 /// Abstract interface for cloud TTS providers.
 abstract class CloudTtsProvider {
@@ -114,17 +115,28 @@ class GoogleCloudTtsProvider implements CloudTtsProvider {
       'X-Android-Package': 'com.readsnview.app',
     };
 
+    // NFC-normalize at the provider boundary so decomposed vowel signs
+    // (especially Tamil) always synthesize cleanly regardless of caller.
+    final normalizedText = unorm.nfc(text);
+    final clampedRate = speed.clamp(0.25, 4.0).toDouble();
+    final clampedPitch = pitch.toDouble().clamp(-20.0, 20.0).toDouble();
+    final audioConfig = <String, dynamic>{
+      'audioEncoding': 'LINEAR16',
+      'speakingRate': clampedRate,
+    };
+    // Omit pitch when 0 so voices that reject the pitch parameter (e.g.
+    // Chirp3-HD) succeed without error.
+    if (clampedPitch != 0.0) {
+      audioConfig['pitch'] = clampedPitch;
+    }
+
     final body = {
-      'input': {'text': text},
+      'input': {'text': normalizedText},
       'voice': {
         'languageCode': languageCode,
         'name': voiceName,
       },
-      'audioConfig': {
-        'audioEncoding': 'LINEAR16',
-        'speakingRate': speed,
-        'pitch': pitch,
-      },
+      'audioConfig': audioConfig,
     };
 
     final response = await http
