@@ -44,18 +44,21 @@ android {
         versionName = flutterVersionName
     }
 
+    def releaseKeystore = file('readsnview.jks')
     signingConfigs {
-        release {
-            storeFile file('readsnview.jks')
-            storePassword 'readsnview'
-            keyAlias 'readsnview'
-            keyPassword 'readsnview'
+        if (releaseKeystore.exists()) {
+            release {
+                storeFile releaseKeystore
+                storePassword 'readsnview'
+                keyAlias 'readsnview'
+                keyPassword 'readsnview'
+            }
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.release
+            signingConfig = releaseKeystore.exists() ? signingConfigs.release : signingConfigs.debug
         }
     }
 }
