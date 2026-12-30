@@ -25,7 +25,7 @@ jobs:
             curl --retry 3 --retry-delay 5 -fsSL -o /tmp/voice.tar.bz2 "$url"
             ls -lh /tmp/voice.tar.bz2
             tar -xjf /tmp/voice.tar.bz2 -C /tmp/voice-src
-            model_path="$(find /tmp/voice-src -name model.onnx -type f | head -n 1)"
+            model_path="$(find /tmp/voice-src -name '*.onnx' -type f | head -n 1)"
             tokens_path="$(find /tmp/voice-src -name tokens.txt -type f | head -n 1)"
             echo "model: $model_path tokens: $tokens_path"
             test -n "$model_path"

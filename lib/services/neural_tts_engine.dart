@@ -278,25 +278,34 @@ class NeuralTtsEngine {
     await _player.play();
 
     final completer = Completer<void>();
+    final startedAt = DateTime.now();
     StreamSubscription? sub;
     sub = _player.playerStateStream.listen((state) {
       // Also complete on idle: after stop() the player transitions to idle
       // and never emits completed, which would otherwise hang this wait
-      // (and the playback loop holding the play lock) forever.
-      if (state.processingState == ProcessingState.completed ||
-          state.processingState == ProcessingState.idle) {
+      // (and the playback loop holding the play lock) forever. But ignore
+      // idle for the first 500ms: right after play() the player may still
+      // report idle before loading, and completing then would advance
+      // the loop early and garble chunk order.
+      final isIdleLate = state.processingState == ProcessingState.idle &&
+          DateTime.now().difference(startedAt) >
+              const Duration(milliseconds: 500);
+      if (state.processingState == ProcessingState.completed || isIdleLate) {
         sub?.cancel();
         if (!completer.isCompleted) completer.complete();
       }
     });
-    if (_player.processingState == ProcessingState.completed ||
-        _player.processingState == ProcessingState.idle) {
+    if (_player.processingState == ProcessingState.completed) {
       completer.complete();
     }
     try {
-      await completer.future;
+      await completer.future.timeout(
+        const Duration(seconds: 120),
+        onTimeout: () =>
+            log.error('neural: playAndWait timed out after 120s'),
+      );
     } finally {
-      sub.cancel();
+      await sub.cancel();
     }
     log.info('neural: playback completed');
   }

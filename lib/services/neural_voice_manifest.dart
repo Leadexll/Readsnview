@@ -3,9 +3,10 @@
 /// Each package contains model.onnx + tokens.txt ready to use.
 /// No raw Piper models, no phoneme_id_map, no generatePiperTokens.
 ///
-/// The app is fully offline: the catalog is exactly two voices, both
-/// bundled inside the APK (see [NeuralVoiceSpec.bundledAssetDir]) —
-/// English (Joe) and Tamil (Rasa). No API keys, no downloads required.
+/// The app is fully offline: English Joe and Tamil Rasa are bundled
+/// inside the APK (see [NeuralVoiceSpec.bundledAssetDir]) so the app
+/// works out of the box; the other English voices download once on
+/// first use. No API keys anywhere.
 class NeuralVoiceSpec {
   const NeuralVoiceSpec({
     required this.id,
@@ -37,6 +38,42 @@ class NeuralVoiceSpec {
 
 const List<NeuralVoiceSpec> neuralVoiceManifest = <NeuralVoiceSpec>[
   NeuralVoiceSpec(
+    id: 'en-us-ryan',
+    language: 'en',
+    labelKey: 'neuralVoiceEnglishUs',
+    piperVoice: 'en-us',
+    url:
+        'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-ryan-medium-int8.tar.bz2',
+    size: 21083446,
+  ),
+  NeuralVoiceSpec(
+    id: 'en-gb-northern-male',
+    language: 'en',
+    labelKey: 'neuralVoiceEnglishUk',
+    piperVoice: 'en-gb-x-rp',
+    url:
+        'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-northern_english_male-medium.tar.bz2',
+    size: 67210490,
+  ),
+  NeuralVoiceSpec(
+    id: 'en-us-amy',
+    language: 'en',
+    labelKey: 'neuralVoiceEnglishUsAmy',
+    piperVoice: 'en-us',
+    url:
+        'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-amy-medium-int8.tar.bz2',
+    size: 21028122,
+  ),
+  NeuralVoiceSpec(
+    id: 'en-us-lessac',
+    language: 'en',
+    labelKey: 'neuralVoiceEnglishUsLessac',
+    piperVoice: 'en-us',
+    url:
+        'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-lessac-medium-int8.tar.bz2',
+    size: 20969179,
+  ),
+  NeuralVoiceSpec(
     id: 'en-us-joe',
     language: 'en',
     labelKey: 'neuralVoiceEnglishUsJoe',
@@ -45,6 +82,33 @@ const List<NeuralVoiceSpec> neuralVoiceManifest = <NeuralVoiceSpec>[
         'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-joe-medium-int8.tar.bz2',
     size: 21230019,
     bundledAssetDir: 'assets/bundled/en_us_joe',
+  ),
+  NeuralVoiceSpec(
+    id: 'en-gb-alba',
+    language: 'en',
+    labelKey: 'neuralVoiceEnglishUkAlba',
+    piperVoice: 'en-gb',
+    url:
+        'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-alba-medium-int8.tar.bz2',
+    size: 21104326,
+  ),
+  NeuralVoiceSpec(
+    id: 'en-gb-cori',
+    language: 'en',
+    labelKey: 'neuralVoiceEnglishUkCori',
+    piperVoice: 'en-gb-x-rp',
+    url:
+        'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-cori-medium-int8.tar.bz2',
+    size: 20768736,
+  ),
+  NeuralVoiceSpec(
+    id: 'en-gb-alan',
+    language: 'en',
+    labelKey: 'neuralVoiceEnglishUkAlan',
+    piperVoice: 'en-gb-x-rp',
+    url:
+        'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-alan-medium-int8.tar.bz2',
+    size: 21103831,
   ),
   NeuralVoiceSpec(
     id: 'ta-in-rasa',

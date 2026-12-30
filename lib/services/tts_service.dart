@@ -67,10 +67,22 @@ class TtsService extends ChangeNotifier {
     switch (voiceId) {
       case 'ta-in-rasa':
         return 0;
+      case 'en-gb-northern-male':
+        return 9;
+      case 'en-us-amy':
+        return 10;
+      case 'en-us-lessac':
+        return 11;
       case 'en-us-joe':
         return 12;
+      case 'en-gb-alba':
+        return 13;
+      case 'en-gb-cori':
+        return 14;
+      case 'en-gb-alan':
+        return 15;
       default:
-        return 12;
+        return 12; // Joe: bundled default voice
     }
   }
 
@@ -78,7 +90,22 @@ class TtsService extends ChangeNotifier {
     final code = languageSubtag(languageCode);
     if (code == 'ta') return 'ta-in-rasa';
     if (code != 'en') return '';
-    return 'en-us-joe';
+    switch (sid) {
+      case 9:
+        return 'en-gb-northern-male';
+      case 10:
+        return 'en-us-amy';
+      case 11:
+        return 'en-us-lessac';
+      case 13:
+        return 'en-gb-alba';
+      case 14:
+        return 'en-gb-cori';
+      case 15:
+        return 'en-gb-alan';
+      default:
+        return 'en-us-joe';
+    }
   }
 
   String get neuralVoiceId => _neuralVoiceId;
@@ -402,7 +429,13 @@ class TtsService extends ChangeNotifier {
     final chunks = ChunkBuilder.build(_words, startWordIndex: _currentWordIndex);
     await log.event('tts', 'neural chunks=${chunks.length}');
 
-    NeuralClip? prefetch;
+    // Prefetch holds the in-flight FUTURE for the next chunk, not the
+    // finished clip. Storing the clip raced: if playback ended before
+    // the prefetch synth finished, the loop synthesized the same chunk
+    // a second time (queueing duplicate work in the single worker ->
+    // growing gaps), and the late prefetch result then overwrote the
+    // variable so the *previous* chunk played again (repeats).
+    Future<NeuralClip>? prefetchFuture;
     for (var ci = 0; ci < chunks.length; ci++) {
       if (session != _session || _state != TtsState.playing) return;
       final chunk = chunks[ci];
@@ -411,32 +444,35 @@ class TtsService extends ChangeNotifier {
       _trackUtterance(text);
       await _logChunkEdges('neural', ci, text);
 
-      NeuralClip? clip;
-      if (prefetch != null) {
-        clip = prefetch;
-        prefetch = null;
-        log.info('tts: neural chunk $ci prefetched');
-      } else {
-        final sw = Stopwatch()..start();
-        try {
+      final sw = Stopwatch()..start();
+      NeuralClip clip;
+      try {
+        if (prefetchFuture != null) {
+          clip = await prefetchFuture;
+          prefetchFuture = null;
+          log.info('tts: neural chunk $ci prefetched');
+        } else {
           clip = await _neural.synthesize(voiceId: voiceId, text: text, speed: _uiSpeed);
-        } catch (e) {
-          _emitPlaybackError('Neural synth failed: $e');
-          await _speakSystemLoop(session);
-          return;
         }
-        final synthMs = sw.elapsedMilliseconds;
-        await log.event('tts',
-            'neural chunk $ci text=${text.length}c synth=${synthMs}ms dur=${clip.duration.inMilliseconds}ms');
+      } catch (e) {
+        _emitPlaybackError('Neural synth failed: $e');
+        await _speakSystemLoop(session);
+        return;
       }
-      if (clip == null) return; // shouldn't happen
+      final synthMs = sw.elapsedMilliseconds;
+      await log.event('tts',
+          'neural chunk $ci text=${text.length}c synth=${synthMs}ms dur=${clip.duration.inMilliseconds}ms');
 
       // Prefetch next chunk while playing current
       if (ci + 1 < chunks.length) {
         final nextText = _pronounced(chunks[ci + 1].map((w) => w.text).join(' '));
-        unawaited(_neural.synthesize(voiceId: voiceId, text: nextText, speed: _uiSpeed).then((c) {
-          prefetch = c;
-        }).catchError((_) {}));
+        final future =
+            _neural.synthesize(voiceId: voiceId, text: nextText, speed: _uiSpeed);
+        // Errors surface when the future is awaited in the next
+        // iteration; this branch only prevents an unhandled-async-error
+        // report if playback stops before the prefetch is awaited.
+        unawaited(future.then((_) {}, onError: (_) {}));
+        prefetchFuture = future;
       }
 
       _startNeuralTimeline(chunk, clip.duration);
