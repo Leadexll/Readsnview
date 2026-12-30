@@ -79,7 +79,7 @@ class PdfWordService {
     var globalIndex = startIndex;
 
     final usingOcr = ocrText != null && ocrText.isNotEmpty;
-    final source = usingOcr ? (ocrText ?? fullText) : fullText;
+    final String source = usingOcr ? ocrText : fullText;
     final regex = RegExp(r'\S+');
     // OCR source text is the hOCR words joined in order, so token i maps
     // to wordBoxes[i]. Convert those image-pixel boxes to PDF coords for
