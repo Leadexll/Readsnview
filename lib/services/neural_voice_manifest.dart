@@ -10,6 +10,7 @@ class NeuralVoiceSpec {
     required this.piperVoice,
     required this.url,
     required this.size,
+    this.bundledAssetDir,
   });
 
   final String id;
@@ -18,6 +19,12 @@ class NeuralVoiceSpec {
   final String piperVoice;
   final String url;
   final int size;
+
+  /// If non-null, `model.onnx` + `tokens.txt` ship inside the APK under
+  /// this asset prefix (e.g. `assets/bundled/ta_in_rasa`) and are copied
+  /// to the voice store on first run — no network needed for this voice.
+  /// Null means download-on-first-use from [url].
+  final String? bundledAssetDir;
 
   String get dirName => id;
   String get modelFileName => 'model.onnx';
@@ -105,6 +112,7 @@ const List<NeuralVoiceSpec> neuralVoiceManifest = <NeuralVoiceSpec>[
     url:
         'https://github.com/Leadexll/Readsnview/releases/download/tts-voices/vits-piper-ta_IN-rasa_female-medium.tar.bz2',
     size: 59927064,
+    bundledAssetDir: 'assets/bundled/ta_in_rasa',
   ),
 ];
 

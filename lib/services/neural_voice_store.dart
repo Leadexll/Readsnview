@@ -4,6 +4,7 @@ import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
@@ -113,6 +114,45 @@ class NeuralVoiceStore extends ChangeNotifier {
         File('$dir/${spec.tokensFileName}').existsSync();
   }
 
+  /// Copies any APK-bundled voices (see [NeuralVoiceSpec.bundledAssetDir])
+  /// from assets into the store dir, so those voices work fully offline
+  /// with no first-use download. Runs on every startup but is a no-op once
+  /// the files exist — or after the user deletes a bundled voice (marker
+  /// file `<id>.deleted` next to the voice dirs, cleared by [download]).
+  /// Never throws: a bundled-copy failure leaves the downloadable path.
+  Future<void> ensureBundledVoices() async {
+    for (final spec in neuralVoiceManifest) {
+      final assetDir = spec.bundledAssetDir;
+      if (assetDir == null) continue;
+      if (await isDownloaded(spec.id)) continue;
+      try {
+        final marker = File('${await rootDir}/${spec.id}.deleted');
+        if (marker.existsSync()) {
+          await log.event('voice', 'bundled ${spec.id}: deleted by user, skipping');
+          continue;
+        }
+        final dir = await voiceDir(spec);
+        await Directory(dir).create(recursive: true);
+        for (final name in [spec.modelFileName, spec.tokensFileName]) {
+          final data = await rootBundle.load('$assetDir/$name');
+          final bytes =
+              data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+          final part = File('$dir/$name.part');
+          await part.writeAsBytes(bytes, flush: true);
+          if (part.lengthSync() != bytes.length || bytes.isEmpty) {
+            await part.delete();
+            throw StateError('bundled $name copy truncated');
+          }
+          await part.rename('$dir/$name');
+        }
+        await log.event('voice', 'bundled ${spec.id} installed from APK assets');
+      } catch (e, st) {
+        await log.error('ensureBundledVoices ${spec.id} failed: $e', st);
+      }
+    }
+    await refreshStatus();
+  }
+
   Future<void> refreshStatus() async {
     for (final spec in neuralVoiceManifest) {
       final downloaded = await isDownloaded(spec.id);
@@ -143,6 +183,9 @@ class NeuralVoiceStore extends ChangeNotifier {
           'Already downloading $_downloading. Wait for it to finish.');
     }
     _downloading = voiceId;
+    try {
+      await File('${await rootDir}/$voiceId.deleted').delete();
+    } catch (_) {}
 
     await log.event('download', 'start $voiceId');
     final dir = await voiceDir(spec);
@@ -268,6 +311,13 @@ class NeuralVoiceStore extends ChangeNotifier {
     final dir = await voiceDir(spec);
     final d = Directory(dir);
     if (d.existsSync()) await d.delete(recursive: true);
+    if (spec.bundledAssetDir != null) {
+      // Prevent ensureBundledVoices() from resurrecting it on next launch.
+      try {
+        await File('${await rootDir}/${spec.id}.deleted')
+            .create(recursive: true);
+      } catch (_) {}
+    }
     await _set(
       spec.id,
       const DownloadedVoiceStatus(

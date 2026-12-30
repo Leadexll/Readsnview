@@ -43,6 +43,12 @@ void main() {
         'tts-voices/vits-piper-ta_IN-rasa_female-medium.tar.bz2',
       );
       expect(tamil.size, 59927064);
+      // The one fully-offline voice: shipped inside the APK, no download.
+      expect(tamil.bundledAssetDir, 'assets/bundled/ta_in_rasa');
+      for (final spec
+          in neuralVoiceManifest.where((s) => s.language == 'en')) {
+        expect(spec.bundledAssetDir, isNull);
+      }
     });
 
     test('english voices have correct piper voice', () {

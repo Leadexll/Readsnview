@@ -1,6 +1,8 @@
-ReadsnView's offline neural voices are NOT shipped inside the APK. Each
-voice is downloaded once, on first use, from its upstream release, and then
-works fully offline from the app's storage.
+ReadsnView's English offline neural voices are downloaded once, on first
+use, from their upstream release, and then work fully offline from the
+app's storage. The Tamil voice below is shipped inside the APK itself
+(fetched from the release at build time), so Tamil reading works fully
+offline on first install, with no download.
 
 English - Piper voices (ryan, northern_english_male, amy, lessac, joe,
 alba, cori, alan)

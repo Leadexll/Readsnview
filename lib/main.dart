@@ -119,7 +119,11 @@ class _AppShellState extends State<_AppShell> {
     });
 
     await _runStep(4, 'Voice store', () async {
-      await _neuralVoiceStore.refreshStatus().timeout(const Duration(seconds: 5));
+      // First install copies the bundled Tamil voice (~60 MB) from APK
+      // assets — allow longer than the usual 5 s. Later launches no-op.
+      await _neuralVoiceStore
+          .ensureBundledVoices()
+          .timeout(const Duration(seconds: 30));
       await log.event('init', 'voice store ok');
     });
 

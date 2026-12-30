@@ -11,6 +11,18 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
+      # Fully offline Tamil voice: bundle the single neural Tamil model
+      # (model.onnx + tokens.txt) inside the APK instead of downloading
+      # it on first use. Fails the build if the release asset is missing.
+      - name: Bundle Tamil neural voice into APK assets
+        run: |
+          curl -fsSL -o /tmp/ta-voice.tar.bz2 \
+            https://github.com/Leadexll/Readsnview/releases/download/tts-voices/vits-piper-ta_IN-rasa_female-medium.tar.bz2
+          mkdir -p assets/bundled/ta_in_rasa
+          tar -xjf /tmp/ta-voice.tar.bz2 -C assets/bundled/ta_in_rasa model.onnx tokens.txt
+          test -s assets/bundled/ta_in_rasa/model.onnx
+          test -s assets/bundled/ta_in_rasa/tokens.txt
+          ls -lh assets/bundled/ta_in_rasa/
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter build apk --release
