@@ -110,6 +110,23 @@ void main() {
       expect(TamilTextHeuristics.needsOcr(wordInitialSign), isTrue);
     });
 
+    test('ASCII letters mixed inside Tamil words -> OCR', () {
+      // Screenshot-realistic mojibake: ASCII A/x/O and × inside Tamil
+      // words (Latin-1-only counting missed this book entirely).
+      const mojibake =
+          'Aற சாத செயபான அபவம் ×ணAவம் காOசி இவர் தொலைகாட்சி '
+          'மற்றும் பத்திரிகைத் துறை ஊடகங்களில் தொடAந்து இயங்கிவருகிறார்.';
+      expect(TamilTextHeuristics.hasBrokenMixedEncoding(mojibake), isTrue);
+      expect(TamilTextHeuristics.needsOcr(mojibake), isTrue);
+
+      // A pure-English word standing alone in Tamil text is fine.
+      const withEnglishWord =
+          'வணக்கம் உலகம் இது ஒரு test சோதனை உரை நான் தமிழ் பேசுகிறேன்.';
+      expect(TamilTextHeuristics.hasBrokenMixedEncoding(withEnglishWord),
+          isFalse);
+      expect(TamilTextHeuristics.needsOcr(withEnglishWord), isFalse);
+    });
+
     test('normal English is not mistaken for broken Latin', () {
       const english =
           'The quick brown fox jumps over the lazy dog near the river '

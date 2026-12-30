@@ -136,14 +136,21 @@ class TamilTextHeuristics {
   }
 
   /// Detects partially-broken extraction: many Tamil letters, but vowel
-  /// signs / conjunct glyphs were mapped onto Latin-1 supplement
-  /// characters (Ā, Ä, Ÿ, …) or emitted as isolated combining marks
-  /// (U+25CC dotted circle) — typical of legacy Tamil PDF fonts with a
-  /// partial ToUnicode map. The page *looks* fine rendered, but the
-  /// extracted text reads aloud as gibberish, so OCR it instead.
-  /// Normal Tamil/English text contains no Latin-1 supplement letters.
+  /// signs / conjunct glyphs were mapped onto Latin characters (ASCII
+  /// `A x O …`, Latin-1 `Ā Ä Ÿ ×`, Latin Extended `Û`, …) or emitted as
+  /// isolated combining marks (U+25CC dotted circle) — typical of legacy
+  /// Tamil PDF fonts with a partial ToUnicode map. The page *looks* fine
+  /// rendered, but the extracted text reads aloud as gibberish, so OCR it
+  /// instead. Signature case: Latin letters *inside* Tamil words
+  /// ("தமிழ்Ä", "Aற", "காO…") — clean Tamil text never mixes scripts
+  /// within a word, and English words stay pure-Latin separate words.
   static bool hasBrokenMixedEncoding(String text) {
     if (countTamilLetters(text) < 3) return false;
+    bool isLatinLetter(int r) =>
+        (r >= 0x41 && r <= 0x5A) || // A-Z
+        (r >= 0x61 && r <= 0x7A) || // a-z
+        (r >= 0xC0 && r <= 0xFF && r != 0xF7) || // À-ÿ incl. × (0xD7)
+        (r >= 0x100 && r <= 0x24F); // Latin Extended-A/B (Û, ĸ, …)
     var suspicious = 0;
     for (final r in text.runes) {
       if (r >= 0xC0 && r <= 0xFF && r != 0xD7 && r != 0xF7) {
@@ -153,17 +160,15 @@ class TamilTextHeuristics {
       }
     }
     if (suspicious >= 3) return true;
-    // Stray Latin-1 chars *inside* Tamil words (e.g. "தமிழ்Ä") are the
-    // signature case even when there are only one or two of them.
     var mixedWords = 0;
     for (final m in RegExp(r'\S+').allMatches(text)) {
       var hasTamil = false;
-      var hasLatin1 = false;
+      var hasLatin = false;
       for (final r in m.group(0)!.runes) {
         if (r >= 0x0B80 && r <= 0x0BFF) hasTamil = true;
-        if (r >= 0xC0 && r <= 0xFF && r != 0xD7 && r != 0xF7) hasLatin1 = true;
+        if (isLatinLetter(r)) hasLatin = true;
       }
-      if (hasTamil && hasLatin1) mixedWords++;
+      if (hasTamil && hasLatin) mixedWords++;
     }
     return mixedWords >= 2;
   }
