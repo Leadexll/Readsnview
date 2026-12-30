@@ -412,7 +412,7 @@ class TtsService extends ChangeNotifier {
       try {
         await _neural.ensureReady();
       } catch (e) {
-        _emitPlaybackError('Offline voice unavailable: $e');
+        _emitPlaybackError('The offline voice could not be loaded. Please try reopening the book.');
         preparing = false;
         notifyListeners();
         await _speakSystemLoop(session);
@@ -433,6 +433,8 @@ class TtsService extends ChangeNotifier {
     // growing gaps), and the late prefetch result then overwrote the
     // variable so the *previous* chunk played again (repeats).
     Future<NeuralClip>? prefetchFuture;
+    var consecutiveFailures = 0;
+    var skipWarningShown = false;
     for (var ci = 0; ci < chunks.length; ci++) {
       if (session != _session || _state != TtsState.playing) return;
       final chunk = chunks[ci];
@@ -440,6 +442,17 @@ class TtsService extends ChangeNotifier {
       _chunkWordOffsets = _computeWordOffsets(chunk, text);
       _trackUtterance(text);
       await _logChunkEdges('neural', ci, text);
+
+      if (!_hasSpeakableText(text)) {
+        // Punctuation-only corrupt fragment: nothing to say. Skip it
+        // silently instead of letting the phonemizer fail the chunk.
+        await log.event('tts', 'neural chunk $ci skipped (no speakable text)');
+        prefetchFuture = null;
+        _currentWordIndex = chunk.last.index + 1;
+        onWordChanged?.call(_currentWordIndex);
+        notifyListeners();
+        continue;
+      }
 
       final sw = Stopwatch()..start();
       NeuralClip clip;
@@ -452,10 +465,28 @@ class TtsService extends ChangeNotifier {
           clip = await _neural.synthesize(voiceId: voiceId, text: text, speed: _uiSpeed);
         }
       } catch (e) {
-        _emitPlaybackError('Neural synth failed: $e');
-        await _speakSystemLoop(session);
-        return;
+        // One bad sentence must not stop the book: log it, show one
+        // simple message, skip to the next sentence. Only fall back
+        // to the system voice after repeated consecutive failures
+        // (which points at a dead engine, not a corrupt chunk).
+        await log.error('tts neural chunk $ci synth failed, skipping: $e');
+        consecutiveFailures++;
+        prefetchFuture = null;
+        if (consecutiveFailures >= 3) {
+          _emitPlaybackError('The offline voice failed. Using the phone voice instead.');
+          await _speakSystemLoop(session);
+          return;
+        }
+        if (!skipWarningShown) {
+          skipWarningShown = true;
+          _emitPlaybackError('A sentence could not be read aloud — skipping it.');
+        }
+        _currentWordIndex = chunk.last.index + 1;
+        onWordChanged?.call(_currentWordIndex);
+        notifyListeners();
+        continue;
       }
+      consecutiveFailures = 0;
       final synthMs = sw.elapsedMilliseconds;
       await log.event('tts',
           'neural chunk $ci text=${text.length}c synth=${synthMs}ms dur=${clip.duration.inMilliseconds}ms');
@@ -480,9 +511,24 @@ class TtsService extends ChangeNotifier {
         await log.event('tts',
             'neural chunk $ci played gap=${gapMs > 0 ? '+${gapMs}ms' : '${gapMs}ms'}');
       } catch (e) {
-        _emitPlaybackError('Neural playback failed: $e');
-        await _speakSystemLoop(session);
-        return;
+        await log.error('tts neural chunk $ci playback failed, skipping: $e');
+        consecutiveFailures++;
+        prefetchFuture = null;
+        if (consecutiveFailures >= 3) {
+          _emitPlaybackError('The offline voice failed. Using the phone voice instead.');
+          await _speakSystemLoop(session);
+          return;
+        }
+        if (!skipWarningShown) {
+          skipWarningShown = true;
+          _emitPlaybackError('A sentence could not be read aloud — skipping it.');
+        }
+        _fallbackTimer?.cancel();
+        if (session != _session || _state != TtsState.playing) return;
+        _currentWordIndex = chunk.last.index + 1;
+        onWordChanged?.call(_currentWordIndex);
+        notifyListeners();
+        continue;
       }
       _fallbackTimer?.cancel();
       if (session != _session || _state != TtsState.playing) return;
@@ -491,6 +537,20 @@ class TtsService extends ChangeNotifier {
       notifyListeners();
     }
     if (session == _session && _state == TtsState.playing) _finish();
+  }
+
+  /// True when [text] contains at least one letter/digit a phonemizer
+  /// can say. Punctuation-only fragments from corrupt extraction have
+  /// none and would fail synthesis with "No phonemes produced".
+  static bool _hasSpeakableText(String text) {
+    for (final r in text.runes) {
+      final isTamil = r >= 0x0B80 && r <= 0x0BFF;
+      final isLatin =
+          (r >= 0x41 && r <= 0x5A) || (r >= 0x61 && r <= 0x7A) || (r >= 0xC0 && r <= 0x24F);
+      final isDigit = r >= 0x30 && r <= 0x39;
+      if (isTamil || isLatin || isDigit) return true;
+    }
+    return false;
   }
 
   void _finish() {

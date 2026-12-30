@@ -168,6 +168,8 @@ class _ReaderScreenState extends State<ReaderScreen>
     // re-deciding heuristics per page. The setting forces it from page 1.
     final ocr = OcrService();
     var forceOcrForBook = context.read<SettingsController>().forceTamilOcr;
+    var ocrPages = 0;
+    var textLayerPages = 0;
     for (var pageNum = 1; pageNum <= document.pages.length; pageNum++) {
       final pageWords = await PdfWordService.extractPage(
         document: document,
@@ -177,7 +179,16 @@ class _ReaderScreenState extends State<ReaderScreen>
         ocr: ocr,
         forceOcr: forceOcrForBook,
       );
-      if (pageWords.usedOcr) forceOcrForBook = true;
+      if (pageWords.usedOcr) {
+        ocrPages++;
+        if (!forceOcrForBook) {
+          forceOcrForBook = true;
+          unawaited(log.event(
+              'reader', 'book OCR latch ON at page $pageNum (remaining Tamil pages will be OCR\'d)'));
+        }
+      } else if (pageWords.words.isNotEmpty) {
+        textLayerPages++;
+      }
       byPage[pageNum] = pageWords.words;
       all.addAll(pageWords.words);
       if (pageWords.words.isNotEmpty) {
@@ -200,6 +211,8 @@ class _ReaderScreenState extends State<ReaderScreen>
       }
     }
     _reader.setWords(all, byPage);
+    await log.event('reader',
+        'extraction complete: $ocrPages OCR pages, $textLayerPages text-layer pages, ${all.length} words');
     // Persist total words.
     if (mounted) {
       context.read<BookRepository>().updateProgress(

@@ -124,6 +124,8 @@ class PdfWordService {
       sentenceIndex++;
     }
 
+    await log.event('pdf',
+        'page $pageNumber source=${usingOcr ? 'OCR' : 'text-layer'} words=${words.length}');
     return PageWords(
       pageNumber: pageNumber,
       words: words,
