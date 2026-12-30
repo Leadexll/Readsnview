@@ -10,8 +10,6 @@ import '../core/debug_log.dart';
 import '../models/word_token.dart';
 import 'audio_handler.dart';
 import 'chunk_builder.dart';
-import 'cloud_tts_service.dart';
-import 'cloud_voice_settings.dart';
 import 'language_names.dart';
 import 'neural_tts_engine.dart';
 import 'neural_voice_store.dart';
@@ -29,10 +27,8 @@ class TtsService extends ChangeNotifier {
   TtsService({
     required this.audioHandler,
     NeuralTtsEngine? neural,
-    CloudTtsService? cloudTts,
     NeuralVoiceStore? voiceStore,
   })  : _neural = neural ?? NeuralTtsEngine(),
-        _cloudTts = cloudTts,
         _voiceStore = voiceStore ?? NeuralVoiceStore();
 
   final ReadsnViewAudioHandler audioHandler;
@@ -57,8 +53,8 @@ class TtsService extends ChangeNotifier {
 
   String _bookTitle = '';
   String _neuralLanguage = '';
-  int _neuralSid = 6;
-  String _neuralVoiceId = 'en-us-ryan';
+  int _neuralSid = 12;
+  String _neuralVoiceId = 'en-us-joe';
   bool preparing = false;
   bool get isNeuralConfigured =>
       _neuralLanguage == 'en' || _neuralLanguage == 'ta';
@@ -71,22 +67,10 @@ class TtsService extends ChangeNotifier {
     switch (voiceId) {
       case 'ta-in-rasa':
         return 0;
-      case 'en-gb-northern-male':
-        return 9;
-      case 'en-us-amy':
-        return 10;
-      case 'en-us-lessac':
-        return 11;
       case 'en-us-joe':
         return 12;
-      case 'en-gb-alba':
-        return 13;
-      case 'en-gb-cori':
-        return 14;
-      case 'en-gb-alan':
-        return 15;
       default:
-        return 6;
+        return 12;
     }
   }
 
@@ -94,42 +78,15 @@ class TtsService extends ChangeNotifier {
     final code = languageSubtag(languageCode);
     if (code == 'ta') return 'ta-in-rasa';
     if (code != 'en') return '';
-    switch (sid) {
-      case 9:
-        return 'en-gb-northern-male';
-      case 10:
-        return 'en-us-amy';
-      case 11:
-        return 'en-us-lessac';
-      case 12:
-        return 'en-us-joe';
-      case 13:
-        return 'en-gb-alba';
-      case 14:
-        return 'en-gb-cori';
-      case 15:
-        return 'en-gb-alan';
-      default:
-        return 'en-us-ryan';
-    }
+    return 'en-us-joe';
   }
 
   String get neuralVoiceId => _neuralVoiceId;
 
-  /// Human-readable reason the last chosen offline/cloud engine failed (then
+  /// Human-readable reason the last chosen engine failed (then
   /// fell back to the system voice). Consumed by the reader to show a message.
   String? _engineWarning;
   String? get engineWarning => _engineWarning;
-
-  // Cloud voice configuration
-  String _cloudLanguage = '';
-  String _cloudLocale = '';
-  String _cloudVoiceName = '';
-  String _cloudProviderId = '';
-  CloudTtsService? _cloudTts;
-
-  bool get isCloudConfigured =>
-      _cloudLanguage.isNotEmpty && _cloudVoiceName.isNotEmpty;
 
   bool _hasWordProgress = false;
   Timer? _fallbackTimer;
@@ -239,6 +196,15 @@ class TtsService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Restarts playback from the current word at the current speed.
+  /// Audio already synthesized/spoken keeps the old speed, so changing
+  /// speed mid-playback only takes effect from the next chunk unless the
+  /// current chunk is restarted — the speed slider calls this on release.
+  Future<void> restartPlayback() async {
+    if (_state != TtsState.playing) return;
+    await jumpToWord(_currentWordIndex);
+  }
+
   Future<List<dynamic>> getVoices() async {
     try {
       final voices = await _tts.getVoices;
@@ -310,107 +276,6 @@ class TtsService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Configures a cloud TTS voice for [languageCode].
-  ///
-  /// [voiceName] is the provider-specific voice identifier (e.g., 'hi-IN-Neural2-A').
-  /// [providerId] identifies the cloud provider (e.g., 'google').
-  /// [languageLocale] is the full provider locale (e.g. 'hi-IN'); defaults to
-  /// [languageCode] when omitted.
-  void configureCloudVoice({
-    required String languageCode,
-    required String voiceName,
-    required String providerId,
-    String? languageLocale,
-    CloudTtsService? cloudTts,
-  }) {
-    final code = languageSubtag(languageCode);
-    if (code.isEmpty) {
-      _cloudLanguage = '';
-      _cloudLocale = '';
-      notifyListeners();
-      return;
-    }
-    final locale = (languageLocale ?? languageCode).trim();
-    if (_cloudLanguage == code &&
-        _cloudLocale == locale &&
-        _cloudVoiceName == voiceName &&
-        _cloudProviderId == providerId) {
-      return;
-    }
-    _cloudLanguage = code;
-    _cloudLocale = locale.isNotEmpty ? locale : code;
-    _cloudVoiceName = voiceName;
-    _cloudProviderId = providerId;
-    if (cloudTts != null) {
-      _cloudTts = cloudTts;
-    }
-    notifyListeners();
-  }
-
-  void disableCloudVoice() {
-    if (_cloudLanguage.isEmpty) return;
-    _cloudLanguage = '';
-    _cloudLocale = '';
-    _cloudVoiceName = '';
-    _cloudProviderId = '';
-    notifyListeners();
-  }
-
-  /// Called when the stored Google API key changes (save or clear).
-  void updateCloudApiKey(String? apiKey) {
-    if (apiKey == null || apiKey.isEmpty) {
-      _cloudTts = null;
-    } else {
-      _cloudTts = CloudTtsService(googleApiKey: apiKey);
-    }
-  }
-
-  Future<CloudTtsService?> _currentCloudTts() async {
-    if (_cloudTts != null) return _cloudTts;
-    final settings = CloudVoiceSettings();
-    await settings.init();
-    if (!settings.isGoogleConfigured) return null;
-    _cloudTts = CloudTtsService(googleApiKey: settings.googleApiKey);
-    return _cloudTts;
-  }
-
-  /// Fetch cloud voices through the provider, filtered to [languageCode] as a
-  /// language-code prefix (e.g. 'en' matches en-US, en-GB, ...).
-  ///
-  /// Rethrows so callers can surface the HTTP status/body to the user.
-  Future<List<CloudVoice>> listCloudVoices({String? languageCode}) async {
-    final service = await _currentCloudTts();
-    if (service == null) return const [];
-    return service.listVoices(languageCode: languageCode);
-  }
-
-  /// Synthesize a short sample for the given cloud voice and play it.
-  /// Returns null on success or the error message.
-  Future<String?> playCloudSample({
-    required String voiceName,
-    required String languageCode,
-  }) async {
-    final service = await _currentCloudTts();
-    if (service == null) return 'Cloud TTS not configured';
-    final isTamil = languageSubtag(languageCode) == 'ta';
-    final sampleText = isTamil
-        ? 'வணக்கம், இது தேர்ந்தெடுக்கப்பட்ட குரலின் மாதிரி.'
-        : 'Hello, this is a sample of the selected voice.';
-    try {
-      final audio = await service.synthesize(
-        providerId: 'google',
-        text: TextCleanup.nfc(sampleText),
-        languageCode: languageCode,
-        voiceName: voiceName,
-        speed: 1.0,
-      );
-      await _neural.playFileFromBytes(audio);
-      return null;
-    } catch (e) {
-      return '$e';
-    }
-  }
-
   /// Kicks off model warm-up in the background (if the voice is downloaded).
   Future<void> prewarmNeural() async {
     if (!isNeuralConfigured || preparing) return;
@@ -462,11 +327,9 @@ class TtsService extends ChangeNotifier {
       _setState(TtsState.playing);
       _updateMediaSession();
 
-      await log.event('tts', 'play session=$session cloud=$isCloudConfigured neural=$isNeuralConfigured words=${_words.length}');
+      await log.event('tts', 'play session=$session neural=$isNeuralConfigured words=${_words.length}');
 
-      if (isCloudConfigured) {
-        await _playChunkedCloud(session);
-      } else if (isNeuralConfigured) {
+      if (isNeuralConfigured) {
         await _playChunkedNeural(session);
       } else {
         await _speakSystemLoop(session);
@@ -588,120 +451,6 @@ class TtsService extends ChangeNotifier {
         await _speakSystemLoop(session);
         return;
       }
-      _fallbackTimer?.cancel();
-      if (session != _session || _state != TtsState.playing) return;
-      _currentWordIndex = chunk.last.index + 1;
-      onWordChanged?.call(_currentWordIndex);
-      notifyListeners();
-    }
-    if (session == _session && _state == TtsState.playing) _finish();
-  }
-
-  static final RegExp _voiceLocalePrefix = RegExp(r'^([a-z]{2,3}-[A-Z]{2})-');
-
-  static String _deriveCloudLocale({
-    required String configuredLocale,
-    required String voiceName,
-    required String languageSubtagFallback,
-  }) {
-    if (configuredLocale.isNotEmpty) return configuredLocale;
-    final match = _voiceLocalePrefix.firstMatch(voiceName);
-    if (match != null) return match.group(1)!;
-    if (languageSubtagFallback == 'en') return 'en-US';
-    if (languageSubtagFallback == 'ta') return 'ta-IN';
-    return languageSubtagFallback;
-  }
-
-  /// Cloud: chunk, synthesize+play with timeline.
-  Future<void> _playChunkedCloud(int session) async {
-    final service = await _currentCloudTts();
-    if (service == null) {
-      await _speakSystemLoop(session);
-      return;
-    }
-    final languageCode = _deriveCloudLocale(
-      configuredLocale: _cloudLocale,
-      voiceName: _cloudVoiceName,
-      languageSubtagFallback: _cloudLanguage,
-    );
-
-    final bool isTamil = languageSubtag(languageCode) == 'ta';
-
-    final chunks = ChunkBuilder.build(_words, startWordIndex: _currentWordIndex);
-    await log.event('tts', 'cloud chunks=${chunks.length} lang=$languageCode voice=$_cloudVoiceName tamil=$isTamil');
-
-    String textOf(int index) =>
-        TextCleanup.nfc(_pronounced(chunks[index].map((w) => w.text).join(' ')));
-
-    Future<Uint8List> synthChunk(int index) async {
-      final text = textOf(index);
-      await _logChunkEdges('cloud', index, text);
-      final preview = text.length > 40 ? '${text.substring(0, 40)}...' : text;
-      await log.event('tts',
-          'cloud chunk $index text=${text.length}c lang=$languageCode voice=$_cloudVoiceName preview="$preview"');
-      final sw = Stopwatch()..start();
-      final bytes = await service.synthesize(
-        providerId: _cloudProviderId,
-        text: text,
-        languageCode: languageCode,
-        voiceName: _cloudVoiceName,
-        speed: _uiSpeed,
-      );
-      await log.event('tts',
-          'cloud chunk $index synth=${sw.elapsedMilliseconds}ms audio=${bytes.length}B');
-      return bytes;
-    }
-
-    // Synthesis latency (seconds per chunk, worse on weak networks) would
-    // otherwise stall every chunk boundary. Prefetch the next chunk while
-    // the current one plays, like the neural loop does.
-    Future<Uint8List>? prefetched;
-    for (var ci = 0; ci < chunks.length; ci++) {
-      if (session != _session || _state != TtsState.playing) return;
-      final chunk = chunks[ci];
-      final synthFuture = prefetched ?? synthChunk(ci);
-      prefetched = null;
-
-      Uint8List audioBytes;
-      try {
-        audioBytes = await synthFuture;
-      } catch (e) {
-        _emitPlaybackError('Cloud voice failed: $e');
-        await _speakSystemLoop(session);
-        return;
-      }
-
-      if (session != _session || _state != TtsState.playing) return;
-
-      final text = textOf(ci);
-      _trackUtterance(text);
-
-      // Write to temp file
-      final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/readsnview_cloud_${DateTime.now().millisecondsSinceEpoch}.wav');
-      await file.writeAsBytes(audioBytes);
-
-      _chunkWordOffsets = _computeWordOffsets(chunk, text);
-      _startFallbackTimer(chunk);
-
-      if (ci + 1 < chunks.length) {
-        prefetched = synthChunk(ci + 1)..ignore();
-      }
-
-      try {
-        final beforePlay = Stopwatch()..start();
-        await _neural.playFile(file.path);
-        final elapsed = beforePlay.elapsedMilliseconds;
-        final estDurMs = (audioBytes.length * 8 / 256000.0 * 1000).round(); // rough estimate
-        await log.event('tts',
-            'cloud chunk $ci played totalMs=$elapsed estDurMs=$estDurMs gapMs=${elapsed - estDurMs}');
-      } catch (e) {
-        _emitPlaybackError('Cloud playback failed: $e');
-        await _speakSystemLoop(session);
-        try { await file.delete(); } catch (_) {}
-        return;
-      }
-      try { await file.delete(); } catch (_) {}
       _fallbackTimer?.cancel();
       if (session != _session || _state != TtsState.playing) return;
       _currentWordIndex = chunk.last.index + 1;
@@ -863,9 +612,9 @@ class TtsService extends ChangeNotifier {
   Future<void> pause() async {
     _session++;
     _fallbackTimer?.cancel();
-    // Cloud audio plays through the same player (_neural.playFile), so it
-    // must be paused too — otherwise the chunk keeps sounding until it ends.
-    if (isNeuralConfigured || isCloudConfigured) await _neural.pause();
+    // Neural audio plays through the _neural player, so it must be
+    // paused too — otherwise the chunk keeps sounding until it ends.
+    if (isNeuralConfigured) await _neural.pause();
     try {
       await _tts.stop();
     } catch (e) {
@@ -878,7 +627,7 @@ class TtsService extends ChangeNotifier {
   Future<void> stop() async {
     _session++;
     _fallbackTimer?.cancel();
-    if (isNeuralConfigured || isCloudConfigured) await _neural.stop();
+    if (isNeuralConfigured) await _neural.stop();
     try {
       await _tts.stop();
     } catch (e) {
@@ -890,7 +639,7 @@ class TtsService extends ChangeNotifier {
 
   Future<void> _stopSpeakingInternal() async {
     _fallbackTimer?.cancel();
-    if (isNeuralConfigured || isCloudConfigured) await _neural.stop();
+    if (isNeuralConfigured) await _neural.stop();
     try {
       await _tts.stop();
     } catch (_) {}

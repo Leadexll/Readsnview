@@ -7,7 +7,6 @@ import '../../core/l10n.dart';
 import '../../core/theme/app_theme.dart';
 import '../../services/settings_controller.dart';
 import '../common/system_actions.dart';
-import 'cloud_voice_settings_sheet.dart';
 import 'unified_voice_sheet.dart';
 
 /// Explains how to install a system TTS voice and offers shortcuts into the
@@ -28,11 +27,6 @@ Future<void> showVoiceInstallSheet(
       void closeThenLaunch(SystemIntent intent) {
         Navigator.of(sheetContext).pop();
         unawaited(launchSystemIntent(context, intent));
-      }
-
-      void closeThenShowCloudSettings() {
-        Navigator.of(sheetContext).pop();
-        unawaited(showCloudVoiceSettings(context));
       }
 
       void closeThenShowUnifiedVoices() {
@@ -111,14 +105,6 @@ Future<void> showVoiceInstallSheet(
                 subtitle: Text(l10n.cloudVoiceBundledSectionSubtitle),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: closeThenShowUnifiedVoices,
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.cloud_outlined),
-                title: Text(l10n.cloudVoiceOption),
-                subtitle: Text(l10n.cloudVoiceOptionSubtitle),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: closeThenShowCloudSettings,
               ),
             ],
           ),

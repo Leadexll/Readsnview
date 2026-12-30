@@ -1,15 +1,12 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:tesseract_ocr/ocr_engine_config.dart';
 import 'package:tesseract_ocr/tesseract_ocr.dart';
 
 import '../core/debug_log.dart';
-import 'cloud_voice_settings.dart';
 import 'text_cleanup.dart';
 
 /// Result of an OCR attempt for one page.
@@ -19,7 +16,7 @@ class OcrResult {
   /// The recognized text (cleaned), or empty when nothing was found.
   final String text;
 
-  /// Which engine produced the result: 'tesseract', 'cloud-vision' or 'none'.
+  /// Which engine produced the result: 'tesseract' or 'none'.
   final String engine;
 
   /// Optional recognition confidence (0..1) where the engine provides it.
@@ -38,14 +35,11 @@ class OcrResult {
 ///     pages that look Tamil or whose script is unknown (scanned). Results
 ///     from an unconfirmed page are validated before being trusted, so a
 ///     non-Tamil scan cannot come back as garbage.
-///  2. **Google Cloud Vision** — when a Google Cloud key is configured. Covers
-///     scripts we do not bundle offline (e.g. English scans).
-///
+
 /// When neither yields text the result is an empty [OcrResult] with
 /// `engine == 'none'` and the page keeps whatever text layer it had.
 class OcrService {
-  OcrService({CloudVoiceSettings? cloudSettings})
-      : _cloudSettings = cloudSettings;
+  OcrService();
 
   /// Languages bundled for offline OCR. Add more `.traineddata` files to
   /// `assets/tessdata/` and list them in `assets/tessdata_config.json`.
@@ -57,10 +51,6 @@ class OcrService {
   /// Minimum Tamil letters for a page to be treated as Tamil with confidence.
   static const int _tamilConfident = 3;
 
-  final CloudVoiceSettings? _cloudSettings;
-
-  CloudVoiceSettings? get cloudSettings => _cloudSettings;
-
   /// Asset directory holding the bundled `.traineddata` files.
   static const String _tessDataAssetDir = 'assets/tessdata';
 
@@ -69,11 +59,9 @@ class OcrService {
 
   String? _stagedTessDataPath;
 
-  /// Circuit breakers, scoped to this service instance (one per document
-  /// import): once an engine fails, don't retry it on every page — a
-  /// failing cloud call otherwise costs up to its 30s timeout per page.
+  /// Circuit breaker, scoped to this service instance (one per document
+  /// import): once Tesseract fails, don't retry it on every page.
   bool _tesseractFailed = false;
-  bool _cloudVisionFailed = false;
 
   /// Stages the bundled traineddata into app support and returns its directory.
   ///
@@ -144,23 +132,9 @@ class OcrService {
       }
     }
 
-    // 2) Cloud Vision fallback (covers scripts we do not bundle offline).
-    final key = await _googleKey();
-    if (key == null) {
-      await log.event(
-          'ocr', 'no offline text and no cloud key configured; OCR unavailable');
-      return const OcrResult(text: '', engine: 'none');
-    }
-    if (_cloudVisionFailed) {
-      return const OcrResult(text: '', engine: 'none');
-    }
-    try {
-      return await _cloudVision(imageBytes, key, languageHint);
-    } catch (e) {
-      _cloudVisionFailed = true;
-      await log.error('ocr cloud-vision failed: $e');
-      return const OcrResult(text: '', engine: 'none');
-    }
+    await log.event(
+        'ocr', 'no offline text recognized; OCR unavailable (offline only)');
+    return const OcrResult(text: '', engine: 'none');
   }
 
   /// Whether text recognized by the Tamil model can be used for a page whose
@@ -229,104 +203,4 @@ class OcrService {
     }
   }
 
-  Future<String?> _googleKey() async {
-    final settings = _cloudSettings;
-    if (settings != null) return settings.googleApiKey;
-    // Fall back to reading secure storage directly.
-    final fresh = CloudVoiceSettings();
-    await fresh.init();
-    return fresh.googleApiKey;
-  }
-
-  Future<OcrResult> _cloudVision(
-    Uint8List imageBytes,
-    String apiKey,
-    String? languageHint,
-  ) async {
-    final url = Uri.parse(
-      'https://vision.googleapis.com/v1/images:annotate?key=$apiKey',
-    );
-
-    final base64 = base64Encode(imageBytes);
-    final hints = <String>['ta'];
-    if (languageHint != null && languageHint.isNotEmpty) {
-      hints.add(languageHint);
-    }
-
-    final body = {
-      'requests': [
-        {
-          'image': {'content': base64},
-          'features': [
-            {'type': 'TEXT_DETECTION'},
-          ],
-          'imageContext': {
-            'languageHints': hints,
-          },
-        },
-      ],
-    };
-
-    final response = await http
-        .post(url,
-            headers: <String, String>{
-              'Content-Type': 'application/json',
-              // Same package restriction as cloud TTS, so an Android-restricted
-              // key works (or fails clearly if the SHA-1 isn't registered).
-              'X-Android-Package': 'com.readsnview.app',
-            },
-            body: jsonEncode(body))
-        .timeout(const Duration(seconds: 30));
-
-    if (response.statusCode != 200) {
-      throw CloudVisionException(
-        'Vision API ${response.statusCode}: ${response.body}',
-      );
-    }
-
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
-    final responses = data['responses'] as List<dynamic>?;
-    if (responses == null || responses.isEmpty) {
-      return const OcrResult(text: '', engine: 'cloud-vision');
-    }
-    final first = responses.first;
-    if (first is! Map) {
-      return const OcrResult(text: '', engine: 'cloud-vision');
-    }
-    final error = first['error'];
-    if (error is Map) {
-      throw CloudVisionException(
-        'Vision API error: ${error['message'] ?? error['code']}',
-      );
-    }
-    final fullText = first['fullTextAnnotation'];
-    final raw = (fullText is Map ? fullText['text'] : null) as String? ?? '';
-    double? confidence;
-    final annotations = first['textAnnotations'];
-    if (annotations is List) {
-      for (final annotation in annotations) {
-        if (annotation is Map && annotation['confidence'] is num) {
-          confidence = (annotation['confidence'] as num).toDouble();
-          break;
-        }
-      }
-    }
-
-    final cleaned = TextCleanup.clean(raw);
-    await log.event('ocr',
-        'cloud-vision recognized=${cleaned.length}c conf=${confidence?.toStringAsFixed(2) ?? 'n/a'}');
-    return OcrResult(
-      text: cleaned,
-      engine: 'cloud-vision',
-      confidence: confidence,
-    );
-  }
-}
-
-class CloudVisionException implements Exception {
-  const CloudVisionException(this.message);
-  final String message;
-
-  @override
-  String toString() => message;
 }

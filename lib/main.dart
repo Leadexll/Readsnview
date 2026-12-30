@@ -8,8 +8,6 @@ import 'data/book_repository.dart';
 import 'l10n/gen/app_localizations.dart';
 import 'models/book_format.dart';
 import 'services/audio_handler.dart';
-import 'services/cloud_tts_service.dart';
-import 'services/cloud_voice_settings.dart';
 import 'services/exit_reasons.dart';
 import 'services/neural_voice_store.dart';
 import 'services/settings_controller.dart';
@@ -51,15 +49,12 @@ class _AppShellState extends State<_AppShell> {
 
   final BookRepository _repository = BookRepository();
   final SettingsController _settings = SettingsController();
-  final CloudVoiceSettings _cloudVoiceSettings = CloudVoiceSettings();
-  CloudTtsService _cloudTtsService = CloudTtsService();
   ReadsnViewAudioHandler _audioHandler = ReadsnViewAudioHandler();
   final NeuralVoiceStore _neuralVoiceStore = NeuralVoiceStore();
   TtsService? _tts;
   TtsCatalogService? _catalog;
   TtsService get _ttsService => _tts ??= TtsService(
         audioHandler: _audioHandler,
-        cloudTts: _cloudTtsService,
         voiceStore: _neuralVoiceStore,
       );
   TtsCatalogService get _catalogService =>
@@ -84,7 +79,6 @@ class _AppShellState extends State<_AppShell> {
     const steps = <String>[
       'Database',
       'Settings',
-      'Cloud keys',
       'Audio service',
       'Voice store',
       'TTS engine',
@@ -103,23 +97,14 @@ class _AppShellState extends State<_AppShell> {
       await log.event('init', 'settings ok');
     });
 
-    await _runStep(2, 'Cloud keys', () async {
-      await _cloudVoiceSettings.init().timeout(const Duration(seconds: 5));
-      _cloudTtsService = CloudTtsService(
-        googleApiKey: _cloudVoiceSettings.googleApiKey,
-      );
-      await log.event('init',
-          'cloud keys ok (key=${_cloudVoiceSettings.googleApiKey != null ? 'present' : 'none'})');
-    });
-
-    await _runStep(3, 'Audio service', () async {
+    await _runStep(2, 'Audio service', () async {
       _audioHandler =
           await initAudioService().timeout(const Duration(seconds: 5));
       await log.event('init', 'audio ok');
     });
 
-    await _runStep(4, 'Voice store', () async {
-      // First install copies the bundled Tamil voice (~60 MB) from APK
+    await _runStep(3, 'Voice store', () async {
+      // First install copies the bundled voices (Tamil + English Joe) from APK
       // assets — allow longer than the usual 5 s. Later launches no-op.
       await _neuralVoiceStore
           .ensureBundledVoices()
@@ -127,12 +112,12 @@ class _AppShellState extends State<_AppShell> {
       await log.event('init', 'voice store ok');
     });
 
-    await _runStep(5, 'TTS engine', () async {
+    await _runStep(4, 'TTS engine', () async {
       await _ttsService.init().timeout(const Duration(seconds: 10));
       await log.event('init', 'tts ok');
     });
 
-    await _runStep(6, 'Voice catalog', () async {
+    await _runStep(5, 'Voice catalog', () async {
       await _catalogService.refresh().timeout(const Duration(seconds: 5));
       await log.event('init', 'catalog ok (${_catalogService.catalog.languages.length} langs)');
     });
@@ -181,8 +166,6 @@ class _AppShellState extends State<_AppShell> {
             ChangeNotifierProvider.value(value: _ttsService),
             ChangeNotifierProvider.value(value: _settings),
             ChangeNotifierProvider.value(value: _catalogService),
-            ChangeNotifierProvider.value(value: _cloudVoiceSettings),
-            Provider.value(value: _cloudTtsService),
             ChangeNotifierProvider.value(value: _neuralVoiceStore),
           ],
           child: Consumer<SettingsController>(

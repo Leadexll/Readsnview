@@ -66,5 +66,35 @@ void main() {
           'நான் தமிழ் பேசுகிறேன்.';
       expect(TamilTextHeuristics.needsOcr(goodTamil), isFalse);
     });
+
+    test('legacy-font Tamil pages extract as broken Latin -> OCR', () {
+      // Zero Tamil codepoints: glyphs mapped onto Latin letters/punct.
+      // Vowel-less words and ';' inside words are the giveaway, and the
+      // plain needsOcr heuristic misses this entirely (tamil < 3).
+      const broken =
+          'kWj;Jfs; mJz;Lk; tpijfs; jpl;rk; nghJk; mjJld; '
+          'tpLg;gPLk; cWjk; nfl;fk; jpl;lk; mJk; nghJk; '
+          'kWj;Jfs; mJz;Lk; tpijfs; jpl;rk; nghJk; mjJld; '
+          'tpLg;gPLk; cWjk; nfl;fk; jpl;lk; mJk; nghJk;';
+      expect(TamilTextHeuristics.needsOcr(broken), isFalse);
+      expect(TamilTextHeuristics.looksLikeBrokenLatinEncoding(broken), isTrue);
+    });
+
+    test('normal English is not mistaken for broken Latin', () {
+      const english =
+          'The quick brown fox jumps over the lazy dog near the river '
+          'bank while the morning sun rises over the quiet village and '
+          'the people begin their daily work with hope and energy.';
+      expect(
+          TamilTextHeuristics.looksLikeBrokenLatinEncoding(english), isFalse);
+      // Proper Tamil Unicode is never "broken Latin".
+      const goodTamil = 'வணக்கம் உலகம் இது ஒரு சோதனை உரை '
+          'நான் தமிழ் பேசுகிறேன்.';
+      expect(TamilTextHeuristics.looksLikeBrokenLatinEncoding(goodTamil),
+          isFalse);
+      // Too little text to judge.
+      expect(TamilTextHeuristics.looksLikeBrokenLatinEncoding('kWj;Jfs; mJz;'),
+          isFalse);
+    });
   });
 }

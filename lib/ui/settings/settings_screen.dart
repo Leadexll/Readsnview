@@ -9,7 +9,6 @@ import '../../core/theme/app_theme.dart';
 import '../../services/settings_controller.dart';
 import '../common/system_actions.dart';
 import '../onboarding/welcome_screen.dart';
-import '../voices/cloud_voice_settings_sheet.dart';
 import '../voices/voice_install_sheet.dart';
 import '../voices/unified_voice_sheet.dart';
 import '../voices/voice_picker_sheet.dart';
@@ -100,13 +99,6 @@ class SettingsScreen extends StatelessWidget {
             onTap: () {
               unawaited(launchSystemIntent(context, SystemIntent.ttsSettings));
             },
-          ),
-          ListTile(
-            leading: const Icon(Icons.cloud_outlined),
-            title: Text(l10n.cloudVoiceSectionTitle),
-            subtitle: Text(l10n.cloudVoiceSectionSubtitle),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => showCloudVoiceSettings(context),
           ),
           ListTile(
             leading: const Icon(Icons.translate),

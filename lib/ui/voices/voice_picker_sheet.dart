@@ -10,7 +10,6 @@ import '../../services/settings_controller.dart';
 import '../../services/tts_catalog.dart';
 import '../../services/tts_catalog_service.dart';
 import '../../services/tts_service.dart';
-import 'cloud_voice_settings_sheet.dart';
 import 'voice_install_sheet.dart';
 
 enum _VoiceFilter { all, installed, notInstalled }
@@ -316,9 +315,7 @@ class _VoicePickerSheetState extends State<VoicePickerSheet>
       return _buildEmptyState(context);
     }
     final extraBefore = showMissingCard ? 1 : 0;
-    final hasCloudTile = filtered.isNotEmpty;
-    final itemCount =
-        extraBefore + filtered.length + (hasCloudTile ? 1 : 0);
+    final itemCount = extraBefore + filtered.length;
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: Spacing.lg),
       itemCount: itemCount,
@@ -327,9 +324,6 @@ class _VoicePickerSheetState extends State<VoicePickerSheet>
           return _buildMissingLanguageCard(context);
         }
         final adjusted = index - extraBefore;
-        if (adjusted >= filtered.length) {
-          return _buildCloudTile(context);
-        }
         final language = filtered[adjusted];
         return language.installed
             ? _buildInstalledLanguage(context, language, settings)
@@ -513,22 +507,6 @@ class _VoicePickerSheetState extends State<VoicePickerSheet>
         label: Text(l10n.install),
       ),
       onTap: () => _openInstallSheet(context, language.displayName),
-    );
-  }
-
-  Widget _buildCloudTile(BuildContext context) {
-    final l10n = context.l10n;
-    return Column(
-      children: [
-        const Divider(height: 1),
-        ListTile(
-          leading: const Icon(Icons.cloud_outlined),
-          title: Text(l10n.cloudVoiceOption),
-          subtitle: Text(l10n.cloudVoiceOptionSubtitle),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => unawaited(showCloudVoiceSettings(context)),
-        ),
-      ],
     );
   }
 

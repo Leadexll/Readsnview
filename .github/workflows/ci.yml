@@ -11,18 +11,26 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
-      # Fully offline Tamil voice: bundle the single neural Tamil model
-      # (model.onnx + tokens.txt) inside the APK instead of downloading
-      # it on first use. Fails the build if the release asset is missing.
-      - name: Bundle Tamil neural voice into APK assets
+      # Fully offline app: bundle the two neural voices (English Joe +
+      # Tamil Rasa) inside the APK instead of downloading them on first
+      # use. Fails the build if a release asset is missing.
+      - name: Bundle neural voices (Joe + Tamil Rasa) into APK assets
         run: |
-          curl -fsSL -o /tmp/ta-voice.tar.bz2 \
-            https://github.com/Leadexll/Readsnview/releases/download/tts-voices/vits-piper-ta_IN-rasa_female-medium.tar.bz2
-          mkdir -p assets/bundled/ta_in_rasa
-          tar -xjf /tmp/ta-voice.tar.bz2 -C assets/bundled/ta_in_rasa model.onnx tokens.txt
-          test -s assets/bundled/ta_in_rasa/model.onnx
-          test -s assets/bundled/ta_in_rasa/tokens.txt
-          ls -lh assets/bundled/ta_in_rasa/
+          set -e
+          bundle() {
+            url=$1; dir=$2
+            mkdir -p /tmp/voice-src "$dir"
+            curl -fsSL -o /tmp/voice.tar.bz2 "$url"
+            tar -xjf /tmp/voice.tar.bz2 -C /tmp/voice-src
+            find /tmp/voice-src -name 'model.onnx' -exec cp {} "$dir/model.onnx" \;
+            find /tmp/voice-src -name 'tokens.txt' -exec cp {} "$dir/tokens.txt" \;
+            rm -rf /tmp/voice-src/* /tmp/voice.tar.bz2
+            test -s "$dir/model.onnx"
+            test -s "$dir/tokens.txt"
+            ls -lh "$dir"
+          }
+          bundle "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-joe-medium-int8.tar.bz2" assets/bundled/en_us_joe
+          bundle "https://github.com/Leadexll/Readsnview/releases/download/tts-voices/vits-piper-ta_IN-rasa_female-medium.tar.bz2" assets/bundled/ta_in_rasa
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter build apk --release

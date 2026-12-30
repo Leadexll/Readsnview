@@ -133,4 +133,57 @@ class TamilTextHeuristics {
     if (hasLoneVowelSign(text)) return true;
     return hasFewTamilLetters(text, minimum: 10);
   }
+
+  /// Detects Tamil pages whose text layer was extracted through a legacy
+  /// (non-Unicode) Tamil font: the glyphs map onto Latin letters and
+  /// punctuation, so the result contains *zero* Tamil codepoints and
+  /// [needsOcr] above misses it — the page then reads aloud as gibberish.
+  ///
+  /// Such text has very few vowels, many vowel-less "words", and stray
+  /// punctuation (`;`, `|`, …) inside words. Normal English has a vowel
+  /// ratio of ~0.35–0.45 and almost no vowel-less words of length ≥ 3.
+  /// Only a heuristic: callers must OCR and accept the result only if it
+  /// actually contains Tamil (see `OcrService.trustOcrOutput`).
+  static bool looksLikeBrokenLatinEncoding(String text) {
+    if (countTamilLetters(text) >= 3) return false; // handled by needsOcr
+    final words = RegExp(r'\S+')
+        .allMatches(text)
+        .map((m) => m.group(0)!)
+        .where((w) => w.length >= 3)
+        .toList();
+    if (words.length < 20) return false;
+
+    var letters = 0;
+    var vowels = 0;
+    var noVowelWords = 0;
+    var punctWords = 0;
+    bool isVowel(int r) =>
+        r == 0x61 || r == 0x65 || r == 0x69 || r == 0x6F || r == 0x75 || // aeiou
+        r == 0x41 || r == 0x45 || r == 0x49 || r == 0x4F || r == 0x55; // AEIOU
+    for (final w in words) {
+      var wordHasVowel = false;
+      var wordHasPunct = false;
+      for (final r in w.runes) {
+        final isLetter =
+            (r >= 0x41 && r <= 0x5A) || (r >= 0x61 && r <= 0x7A);
+        if (isLetter) {
+          letters++;
+          if (isVowel(r)) {
+            vowels++;
+            wordHasVowel = true;
+          }
+        } else if (r == 0x3B || r == 0x7C || r == 0x60 || r == 0x7E) {
+          wordHasPunct = true; // ; | ` ~
+        }
+      }
+      if (!wordHasVowel) noVowelWords++;
+      if (wordHasPunct) punctWords++;
+    }
+    if (letters == 0) return false;
+    final vowelRatio = vowels / letters;
+    final noVowelFraction = noVowelWords / words.length;
+    final punctFraction = punctWords / words.length;
+    return punctFraction > 0.10 ||
+        (vowelRatio < 0.20 && noVowelFraction > 0.45);
+  }
 }

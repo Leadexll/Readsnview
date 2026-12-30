@@ -13,7 +13,6 @@ import '../../models/book_format.dart';
 import '../../models/word_token.dart';
 import '../../models/content_block.dart';
 import '../../services/language_detector.dart';
-import '../../services/cloud_voice_settings.dart';
 import '../../services/neural_voice_store.dart';
 import '../../services/ocr_service.dart';
 import '../../services/pdf_word_service.dart';
@@ -163,10 +162,8 @@ class _ReaderScreenState extends State<ReaderScreen>
     final byPage = <int, List<WordToken>>{};
     var sentenceIndex = 0;
     var globalIndex = 0;
-    // OCR for broken-Tamil PDF pages, using the user's Google Cloud key when
-    // set. Passed lazily so no work happens unless a page needs OCR.
-    final cloudSettings = context.read<CloudVoiceSettings>();
-    final ocr = OcrService(cloudSettings: cloudSettings);
+    // OCR for broken-Tamil PDF pages (offline Tesseract only).
+    final ocr = OcrService();
     for (var pageNum = 1; pageNum <= document.pages.length; pageNum++) {
       final pageWords = await PdfWordService.extractPage(
         document: document,
@@ -347,24 +344,7 @@ class _ReaderScreenState extends State<ReaderScreen>
 
     final code = detected?.code;
 
-    // 1) Cloud voice chosen for this language (applies to any language).
-    if (code != null && settings.isUsingCloudVoice(code)) {
-      final voiceName = settings.selectedCloudVoiceFor(code)!;
-      final locale = settings.cloudVoiceLocaleFor(code);
-      tts.configureCloudVoice(
-        languageCode: code,
-        voiceName: voiceName,
-        providerId: 'google',
-        languageLocale: locale,
-      );
-      _appliedVoiceKey = 'cloud:$code:$voiceName';
-      await settings.addRecentLanguage(code);
-      if (!mounted) return;
-      setState(() => _voiceStateReady = true);
-      return;
-    }
-
-    // 2) Bundled offline neural voice (English / Tamil only).
+    // 1) Offline neural voice (English / Tamil only).
     if (_isNeuralLanguage(code)) {
       tts.configureNeural(
         languageCode: code!,
@@ -378,8 +358,7 @@ class _ReaderScreenState extends State<ReaderScreen>
       return;
     }
 
-    // 3) System voices for anything else.
-    tts.disableCloudVoice();
+    // 2) System voices for anything else.
     tts.disableNeural();
     final catalogService = context.read<TtsCatalogService>();
     if (refresh) {

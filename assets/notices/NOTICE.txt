@@ -1,11 +1,10 @@
-ReadsnView's English offline neural voices are downloaded once, on first
-use, from their upstream release, and then work fully offline from the
-app's storage. The Tamil voice below is shipped inside the APK itself
-(fetched from the release at build time), so Tamil reading works fully
-offline on first install, with no download.
+ReadsnView is fully offline: its two neural voices (English Joe and
+Tamil Rasa) are shipped inside the APK itself (fetched from their
+upstream releases at build time and embedded as assets), so reading
+works fully offline on first install — no network, no API key, no
+download.
 
-English - Piper voices (ryan, northern_english_male, amy, lessac, joe,
-alba, cori, alan)
+English - Piper en_US-joe-medium-int8
   Source : https://github.com/k2-fsa/sherpa-onnx (tts-models release,
            pre-converted vits-piper-*.tar.bz2 packages)
   License: each upstream Piper model retains its own license; those

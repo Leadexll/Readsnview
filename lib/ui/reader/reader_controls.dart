@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/l10n.dart';
@@ -163,28 +165,34 @@ class ReaderControls extends StatelessWidget {
       context: context,
       builder: (context) {
         final l10n = context.l10n;
-        final speedText = '${tts.speed.toStringAsFixed(1)}x';
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(Spacing.lg),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(l10n.playbackSettings,
-                    style: Theme.of(context).textTheme.titleLarge),
-                const SizedBox(height: Spacing.md),
-                Text(l10n.speedLabel(speedText)),
-                Slider(
-                  value: tts.speed,
-                  min: 0.5,
-                  max: 2.0,
-                  divisions: 15,
-                  label: speedText,
-                  onChanged: (v) {
-                    onSpeedChanged(v);
-                  },
-                ),
+        // Listen to tts so the slider rebuilds (and actually moves) when
+        // setSpeed changes _uiSpeed — without this the controlled slider
+        // snaps back to its initial value and speed looks stuck at 1x.
+        return ListenableBuilder(
+          listenable: tts,
+          builder: (context, _) {
+            final speedText = '${tts.speed.toStringAsFixed(1)}x';
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(Spacing.lg),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(l10n.playbackSettings,
+                        style: Theme.of(context).textTheme.titleLarge),
+                    const SizedBox(height: Spacing.md),
+                    Text(l10n.speedLabel(speedText)),
+                    Slider(
+                      value: tts.speed,
+                      min: 0.5,
+                      max: 2.0,
+                      divisions: 15,
+                      label: speedText,
+                      onChanged: onSpeedChanged,
+                      onChangeEnd: (_) =>
+                          unawaited(tts.restartPlayback()),
+                    ),
                 const SizedBox(height: Spacing.sm),
                 FilledButton.tonalIcon(
                   onPressed: () {
@@ -195,9 +203,11 @@ class ReaderControls extends StatelessWidget {
                   label: Text(l10n.chooseVoiceTitle),
                 ),
                 const SizedBox(height: Spacing.sm),
-              ],
-            ),
-          ),
+                  ],
+                ),
+              ),
+            );
+          },
         );
       },
     );

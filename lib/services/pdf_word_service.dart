@@ -45,14 +45,22 @@ class PdfWordService {
     }
 
     // If the page has no text layer, or its text layer looks broken / lacks
-    // Tamil letters, attempt OCR to recover readable text.
-    final needsOcr =
-        textLayerEmpty || TamilTextDiagnostics.needsOcr(fullText);
+    // Tamil letters, attempt OCR to recover readable text. Legacy-font
+    // Tamil pages extract as Latin gibberish (zero Tamil codepoints), so
+    // they need the broken-Latin heuristic too — and a Tamil hint so the
+    // OCR service actually runs its Tamil model on them. The OCR result
+    // is still trusted only if it contains real Tamil letters.
+    final brokenLatin =
+        TamilTextHeuristics.looksLikeBrokenLatinEncoding(fullText);
+    final needsOcr = textLayerEmpty ||
+        TamilTextDiagnostics.needsOcr(fullText) ||
+        brokenLatin;
     String? ocrText;
     if (needsOcr && ocr != null) {
       log.event('pdf',
           'page $pageNumber: OCR fallback (tamil heuristic triggered)');
-      ocrText = await _ocrPage(ocr, page, pageText: fullText);
+      ocrText = await _ocrPage(ocr, page,
+          pageText: fullText, languageHint: brokenLatin ? 'ta' : null);
     }
 
     if (textLayerEmpty && (ocrText == null || ocrText.isEmpty)) {
@@ -113,6 +121,7 @@ class PdfWordService {
     OcrService ocr,
     PdfPage page, {
     String pageText = '',
+    String? languageHint,
   }) async {
     try {
       final image = await page.renderForDisplay(
@@ -130,6 +139,7 @@ class PdfWordService {
         final result = await ocr.recognize(
           imageBytes: byteData.buffer.asUint8List(),
           pageText: pageText,
+          languageHint: languageHint,
         );
         if (result.isSuccessful) {
           log.event('pdf',

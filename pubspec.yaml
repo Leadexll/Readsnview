@@ -48,7 +48,8 @@ flutter:
     - assets/notices/
     - assets/tessdata_config.json
     - assets/tessdata/tam.traineddata
-    # Bundled Tamil neural voice (model.onnx + tokens.txt). Files are
-    # fetched from the tts-voices release by CI before the APK build;
-    # .gitkeep keeps the directory present for local builds.
+    # Bundled neural voices (model.onnx + tokens.txt): English Joe and
+    # Tamil Rasa. Files are fetched from upstream releases by CI before
+    # the APK build; .gitkeep keeps the directories present locally.
+    - assets/bundled/en_us_joe/
     - assets/bundled/ta_in_rasa/
