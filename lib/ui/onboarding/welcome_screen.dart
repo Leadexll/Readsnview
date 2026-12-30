@@ -28,81 +28,28 @@ class WelcomeScreen extends StatelessWidget {
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(Spacing.lg),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (isFirstRun) ...[
-                    const SizedBox(height: Spacing.lg),
-                    Icon(
-                      Icons.menu_book_rounded,
-                      size: 64,
-                      color: scheme.primary,
-                    ),
-                    const SizedBox(height: Spacing.md),
-                  ],
+                  const SizedBox(height: Spacing.xl),
+                  const _HeroGraphic(),
+                  const SizedBox(height: Spacing.lg),
                   Text(
                     l10n.welcomeTitle,
+                    textAlign: TextAlign.center,
                     style: theme.textTheme.headlineMedium,
                   ),
                   const SizedBox(height: Spacing.sm),
                   Text(
                     l10n.welcomeIntro,
-                    style: theme.textTheme.bodyLarge,
-                  ),
-                  const SizedBox(height: Spacing.lg),
-                  _StepRow(number: '1', text: l10n.welcomeStepImport),
-                  _StepRow(number: '2', text: l10n.welcomeStepPlay),
-                  const SizedBox(height: Spacing.lg),
-                  Card(
-                    color: scheme.secondaryContainer,
-                    child: Padding(
-                      padding: const EdgeInsets.all(Spacing.md),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.record_voice_over_outlined,
-                                color: scheme.onSecondaryContainer,
-                              ),
-                              const SizedBox(width: Spacing.sm),
-                              Expanded(
-                                child: Text(
-                                  l10n.welcomeVoicesTitle,
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    color: scheme.onSecondaryContainer,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: Spacing.sm),
-                              _CuteVoicePic(color: scheme.onSecondaryContainer),
-                            ],
-                          ),
-                          const SizedBox(height: Spacing.sm),
-                          Text(
-                            l10n.welcomeVoicesBody,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: scheme.onSecondaryContainer,
-                            ),
-                          ),
-                        ],
-                      ),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
-                  const SizedBox(height: Spacing.md),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(Icons.lightbulb_outline, size: 20, color: scheme.primary),
-                      const SizedBox(width: Spacing.sm),
-                      Expanded(
-                        child: Text(
-                          l10n.welcomeTipOffline,
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                      ),
-                    ],
-                  ),
+                  const SizedBox(height: Spacing.xl),
+                  _BulletRow(text: l10n.welcomeBulletFormats),
+                  _BulletRow(text: l10n.welcomeBulletHighlight),
+                  _BulletRow(text: l10n.welcomeBulletOffline),
                   const SizedBox(height: Spacing.xl),
                 ],
               ),
@@ -111,7 +58,8 @@ class WelcomeScreen extends StatelessWidget {
           SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(Spacing.lg, Spacing.xs, Spacing.lg, Spacing.md),
+              padding: const EdgeInsets.fromLTRB(
+                  Spacing.lg, Spacing.xs, Spacing.lg, Spacing.md),
               child: SizedBox(
                 width: double.infinity,
                 child: FilledButton(
@@ -137,10 +85,58 @@ class WelcomeScreen extends StatelessWidget {
   }
 }
 
-class _StepRow extends StatelessWidget {
-  const _StepRow({required this.number, required this.text});
+/// Simple centered illustration: an open-book badge with a play button —
+/// "press play, your book reads itself".
+class _HeroGraphic extends StatelessWidget {
+  const _HeroGraphic();
 
-  final String number;
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Center(
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Container(
+            width: 128,
+            height: 128,
+            decoration: BoxDecoration(
+              color: scheme.primaryContainer,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              Icons.menu_book_rounded,
+              size: 64,
+              color: scheme.primary,
+            ),
+          ),
+          Positioned(
+            right: -6,
+            bottom: -6,
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: scheme.primary,
+                shape: BoxShape.circle,
+                border: Border.all(color: scheme.surface, width: 3),
+              ),
+              child: Icon(
+                Icons.play_arrow_rounded,
+                size: 24,
+                color: scheme.onPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BulletRow extends StatelessWidget {
+  const _BulletRow({required this.text});
+
   final String text;
 
   @override
@@ -151,16 +147,10 @@ class _StepRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CircleAvatar(
-            radius: 14,
-            backgroundColor: theme.colorScheme.primary,
-            foregroundColor: theme.colorScheme.onPrimary,
-            child: Text(
-              number,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.onPrimary,
-              ),
-            ),
+          Icon(
+            Icons.check_circle_rounded,
+            size: 22,
+            color: theme.colorScheme.primary,
           ),
           const SizedBox(width: Spacing.sm),
           Expanded(
@@ -168,47 +158,6 @@ class _StepRow extends StatelessWidget {
               padding: const EdgeInsets.only(top: 2),
               child: Text(text, style: theme.textTheme.bodyLarge),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Small decorative headphones-with-music-note illustration for the voices
-/// card (top-right corner).
-class _CuteVoicePic extends StatelessWidget {
-  const _CuteVoicePic({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 56,
-      height: 56,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.14),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(Icons.headphones_rounded, size: 30, color: color),
-          ),
-          Positioned(
-            top: -4,
-            right: -2,
-            child: Icon(Icons.music_note_rounded, size: 16, color: color),
-          ),
-          Positioned(
-            bottom: -2,
-            left: 2,
-            child: Icon(Icons.favorite_rounded,
-                size: 12, color: color.withOpacity(0.75)),
           ),
         ],
       ),

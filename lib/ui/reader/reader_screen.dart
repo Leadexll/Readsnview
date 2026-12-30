@@ -821,6 +821,8 @@ class _ReaderScreenState extends State<ReaderScreen>
               onPrevious: () => tts.previousSentence(),
               onSpeedChanged: (v) => tts.setSpeed(v),
               onVoicePick: () => _pickVoice(context),
+              totalWords: _reader.words.length,
+              onSeekWord: (i) => unawaited(tts.jumpToWord(i)),
               preparing: tts.preparing,
             )
           : null,

@@ -63,6 +63,35 @@
   "extractingTextPage": "Extracting text… page {current} of {total}",
   "@extractingTextPage": {"placeholders": {"current": {"type": "int"}, "total": {"type": "int"}}},
   "chooseVoiceTitle": "Choose a voice",
+  "allVoicesTitle": "All voices",
+  "currentCloudVoice": "Cloud voice: {name}",
+  "@currentCloudVoice": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "currentOfflineVoice": "Offline voice: {name}",
+  "@currentOfflineVoice": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "currentSystemVoice": "System voice",
+  "minutesLeft": "{minutes} min left",
+  "@minutesLeft": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "welcomeBulletFormats": "Import PDFs, EPUBs and more — pages keep their original look.",
+  "welcomeBulletHighlight": "Press Play and follow every word as it's read aloud.",
+  "welcomeBulletOffline": "English & Tamil voices you download once — then read fully offline.",
   "chooseVoiceTileSubtitle": "Cloud voices, offline downloads and phone voices",
   "downloadOfflineVoice": "Download offline voice",
   "noVoicesReported": "No voices reported by the system.",

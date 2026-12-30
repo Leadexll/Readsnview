@@ -48,6 +48,35 @@
   "noTextLayerBanner": "இந்த PDF இல் தேர்ந்தெடுக்கக்கூடிய உரை அடுக்கு இல்லை (ஸ்கேன் செய்யப்பட்டதாக இருக்கலாம்). OCR இன்னும் கிடைக்கவில்லை.",
   "extractingTextPage": "உரை பிரித்தெடுக்கப்படுகிறது… {current} / {total} பக்கம்",
   "chooseVoiceTitle": "ஒரு குரலைத் தேர்ந்தெடுக்கவும்",
+  "allVoicesTitle": "எல்லா குரல்களும்",
+  "currentCloudVoice": "Cloud குரல்: {name}",
+  "@currentCloudVoice": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "currentOfflineVoice": "ஆஃப்லைன் குரல்: {name}",
+  "@currentOfflineVoice": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "currentSystemVoice": "கணினிக் குரல்",
+  "minutesLeft": "{minutes} நிமிடம் மீதம்",
+  "@minutesLeft": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "welcomeBulletFormats": "PDF, EPUB மற்றும் பலவற்றை இறக்குமதி செய்யுங்கள் — பக்கங்கள் அசல் வடிவில் இருக்கும்.",
+  "welcomeBulletHighlight": "Play ஐ அழுத்தி, வாசிக்கும்போது ஒவ்வொரு சொல்லையும் பின்தொடருங்கள்.",
+  "welcomeBulletOffline": "ஒருமுறை பதிவிறக்கும் ஆங்கிலம் & தமிழ் குரல்கள் — பிறகு முழுவதும் ஆஃப்லைனில் வாசியுங்கள்.",
   "chooseVoiceTileSubtitle": "cloud குரல்கள், ஆஃப்லைன் பதிவிறக்கங்கள் மற்றும் ஃபோன் குரல்கள்",
   "downloadOfflineVoice": "ஆஃப்லைன் குரலைப் பதிவிறக்கவும்",
   "noVoicesReported": "கணினி எந்த குரல்களையும் அறிக்கை செய்யவில்லை.",

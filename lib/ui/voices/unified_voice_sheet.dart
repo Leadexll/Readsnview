@@ -16,7 +16,93 @@ import '../../services/tts_service.dart';
 import 'cloud_voice_settings_sheet.dart';
 import 'voice_picker_sheet.dart';
 
+/// First page of voice picking: just the current voice and one
+/// "All voices" button. The full list (cloud + offline + system) opens
+/// on the next page via [_showAllVoicesSheet].
 Future<void> showUnifiedVoiceSheet(
+  BuildContext context, {
+  required String languageCode,
+}) async {
+  final code = languageSubtag(languageCode);
+
+  await showModalBottomSheet<void>(
+    context: context,
+    builder: (ctx) {
+      final settings = ctx.read<SettingsController>();
+      final tts = ctx.read<TtsService>();
+      final voiceStore = ctx.watch<NeuralVoiceStore>();
+      final l10n = ctx.l10n;
+
+      final cloudVoice = settings.isUsingCloudVoice(code)
+          ? settings.selectedCloudVoiceFor(code)
+          : null;
+      final String summary;
+      if (cloudVoice != null) {
+        summary = l10n.currentCloudVoice(cloudVoice);
+      } else {
+        final sid = settings.neuralVoiceSidFor(code);
+        NeuralVoiceSpec? match;
+        for (final spec in neuralVoiceManifest) {
+          if (spec.language == code &&
+              TtsService.neuralSidForVoiceId(spec.id) == sid &&
+              voiceStore.statusOf(spec.id).isDownloaded) {
+            match = spec;
+            break;
+          }
+        }
+        summary = match != null
+            ? l10n.currentOfflineVoice(_labelForKey(ctx, match.labelKey))
+            : l10n.currentSystemVoice;
+      }
+
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                l10n.chooseVoiceTitle,
+                style: Theme.of(ctx).textTheme.titleLarge,
+              ),
+              const SizedBox(height: Spacing.sm),
+              Text(summary, style: Theme.of(ctx).textTheme.bodyMedium),
+              const SizedBox(height: Spacing.lg),
+              FilledButton.icon(
+                onPressed: () {
+                  final navigator = Navigator.of(ctx);
+                  navigator.pop();
+                  unawaited(_showAllVoicesSheet(
+                    navigator.context,
+                    languageCode: code,
+                  ));
+                },
+                icon: const Icon(Icons.record_voice_over),
+                label: Text(l10n.allVoicesTitle),
+              ),
+              const SizedBox(height: Spacing.sm),
+              TextButton.icon(
+                onPressed: () async {
+                  Navigator.of(ctx).pop();
+                  tts.disableNeural();
+                  tts.disableCloudVoice();
+                  await showVoicePicker(
+                      context, initialLanguageCode: code);
+                },
+                icon: const Icon(Icons.phone_android_outlined),
+                label: Text(l10n.useSystemVoiceInstead),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+Future<void> _showAllVoicesSheet(
   BuildContext context, {
   required String languageCode,
 }) async {
@@ -32,7 +118,7 @@ Future<void> showUnifiedVoiceSheet(
       final voiceStore = ctx.watch<NeuralVoiceStore>();
       final cloudTtsService = ctx.read<CloudTtsService>();
       final l10n = ctx.l10n;
-      final maxHeight = MediaQuery.sizeOf(ctx).height * 0.88;
+      final maxHeight = MediaQuery.sizeOf(ctx).height * 0.92;
 
       // Pre-check HEAD so Download buttons show only for reachable files.
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -50,11 +136,19 @@ Future<void> showUnifiedVoiceSheet(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  l10n.chooseVoiceTitle,
+                  l10n.allVoicesTitle,
                   style: Theme.of(ctx).textTheme.titleLarge,
                 ),
                 const SizedBox(height: Spacing.md),
-
+                // The whole list scrolls as one page: cloud voices used to
+                // be squeezed to zero height by the non-scrollable Column
+                // and the Tamil voice at the bottom was unreachable.
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                 // ---- Google Cloud voices ----
                 _SectionHeader(
                   title: l10n.cloudVoiceSectionTitle,
@@ -63,8 +157,7 @@ Future<void> showUnifiedVoiceSheet(
                 const SizedBox(height: Spacing.sm),
                 if (cloudSettings.isGoogleConfigured ||
                     cloudTtsService.hasAnyProvider)
-                  Flexible(
-                    child: _CloudVoicesSection(
+                  _CloudVoicesSection(
                       initialLanguageCode: code,
                       currentVoice: settings.selectedCloudVoiceFor(code),
                       onVoiceSelected: (voice, locale) async {
@@ -87,8 +180,7 @@ Future<void> showUnifiedVoiceSheet(
                           );
                         }
                       },
-                    ),
-                  )
+                    )
                 else
                   ListTile(
                     contentPadding: EdgeInsets.zero,
@@ -132,6 +224,10 @@ Future<void> showUnifiedVoiceSheet(
                     await showVoicePicker(
                         context, initialLanguageCode: code);
                   },
+                ),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -506,7 +602,7 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
     final groups = _groupedVoices(voices);
 
     return Column(
-      mainAxisSize: MainAxisSize.max,
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Language search
@@ -565,9 +661,11 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
             ),
           ),
           const SizedBox(height: Spacing.xs),
-          // Voice list grouped by quality
-          Flexible(
-            child: ListView(
+          // Voice list grouped by quality. Shrink-wrapped: this section
+          // lives inside the all-voices page's SingleChildScrollView.
+          ListView(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
               children: [
                 if (voices.isEmpty)
                   const Padding(
@@ -606,7 +704,6 @@ class _CloudVoicesSectionState extends State<_CloudVoicesSection> {
                   ],
               ],
             ),
-          ),
         ],
       ],
     );

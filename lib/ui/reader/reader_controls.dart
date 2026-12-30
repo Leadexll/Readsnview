@@ -15,6 +15,8 @@ class ReaderControls extends StatelessWidget {
     required this.onPrevious,
     required this.onSpeedChanged,
     required this.onVoicePick,
+    required this.totalWords,
+    required this.onSeekWord,
     this.preparing = false,
   });
 
@@ -28,12 +30,33 @@ class ReaderControls extends StatelessWidget {
   final ValueChanged<double> onSpeedChanged;
   final VoidCallback onVoicePick;
 
+  /// Total words in the book, for the seek bar / minutes-left estimate.
+  final int totalWords;
+
+  /// Seek to a word index (dragging the progress bar).
+  final ValueChanged<int> onSeekWord;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final playing = tts.state == TtsState.playing;
     final l10n = context.l10n;
-    final speedText = l10n.speedValue('${tts.speed.toStringAsFixed(1)}x');
+
+    // Seek-bar position + rough time estimates. Speaking pace varies by
+    // engine/language, so assume ~150 words/min at 1.0x and scale by speed.
+    final total = totalWords;
+    final current = total == 0
+        ? 0
+        : tts.currentWordIndex.clamp(0, total - 1).toInt();
+    final fraction = total > 0 ? current / total : 0.0;
+    final wordsPerMinute = 150.0 * tts.speed;
+    final elapsedSeconds = (current / wordsPerMinute * 60).round();
+    final elapsed =
+        '${(elapsedSeconds ~/ 60).toString().padLeft(2, '0')}:${(elapsedSeconds % 60).toString().padLeft(2, '0')}';
+    var remainingMinutes =
+        ((total - current) / wordsPerMinute).round();
+    if (total > current && remainingMinutes < 1) remainingMinutes = 1;
+    final remainingText = l10n.minutesLeft('$remainingMinutes');
 
     return SafeArea(
       top: false,
@@ -46,6 +69,38 @@ class ReaderControls extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // Seek bar with elapsed / minutes-left. Speed and voice are
+              // not duplicated here — they live in Playback settings (tune).
+              Row(
+                children: [
+                  SizedBox(
+                    width: 44,
+                    child: Text(elapsed,
+                        style: Theme.of(context).textTheme.labelMedium),
+                  ),
+                  Expanded(
+                    child: Slider(
+                      value: fraction,
+                      min: 0,
+                      max: 1,
+                      label: remainingText,
+                      onChanged: hasWords ? (_) {} : null,
+                      onChangeEnd: hasWords
+                          ? (v) => onSeekWord(
+                              (v * total).round().clamp(0, total - 1).toInt())
+                          : null,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 84,
+                    child: Text(
+                      remainingText,
+                      textAlign: TextAlign.right,
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                  ),
+                ],
+              ),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
@@ -87,32 +142,6 @@ class ReaderControls extends StatelessWidget {
                     icon: const Icon(Icons.stop),
                     tooltip: l10n.stop,
                     onPressed: hasWords ? onStop : null,
-                  ),
-                ],
-              ),
-              const SizedBox(height: Spacing.xs),
-              Row(
-                children: [
-                  const Icon(Icons.speed, size: 20),
-                  Expanded(
-                    child: Slider(
-                      value: tts.speed,
-                      min: 0.5,
-                      max: 2.0,
-                      divisions: 6,
-                      label: speedText,
-                      onChanged: hasWords ? onSpeedChanged : null,
-                    ),
-                  ),
-                  SizedBox(
-                    width: 48,
-                    child: Text(speedText,
-                        style: Theme.of(context).textTheme.labelMedium),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.record_voice_over),
-                    tooltip: l10n.voiceTooltip,
-                    onPressed: hasWords ? onVoicePick : null,
                   ),
                   IconButton(
                     icon: const Icon(Icons.tune),
