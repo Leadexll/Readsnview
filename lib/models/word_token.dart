@@ -35,6 +35,7 @@ class PageWords {
     required this.pageNumber,
     required this.words,
     required this.pageSize,
+    this.usedOcr = false,
   });
 
   final int pageNumber;
@@ -42,4 +43,7 @@ class PageWords {
 
   /// Page size in PDF points.
   final Size pageSize;
+
+  /// True when this page's words came from OCR instead of the text layer.
+  final bool usedOcr;
 }

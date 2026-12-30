@@ -25,6 +25,7 @@ class PdfWordService {
     required int startIndex,
     required int startSentenceIndex,
     OcrService? ocr,
+    bool forceOcr = false,
   }) async {
     final page = document.pages[pageNumber - 1];
     // loadStructuredText returns the reading-order text plus per-character
@@ -52,16 +53,23 @@ class PdfWordService {
     // is still trusted only if it contains real Tamil letters.
     final brokenLatin =
         TamilTextHeuristics.looksLikeBrokenLatinEncoding(fullText);
+    // Force-OCR (per-book latch or the Force OCR setting): OCR every
+    // Tamil-looking page of this book instead of trusting its text layer.
+    final tamilishPage =
+        TamilTextHeuristics.countTamilLetters(fullText) >= 1 || brokenLatin;
     final needsOcr = textLayerEmpty ||
         TamilTextDiagnostics.needsOcr(fullText) ||
-        brokenLatin;
+        brokenLatin ||
+        (forceOcr && tamilishPage);
     ({String text, List<OcrWordBox> boxes, int imageWidth, int imageHeight})?
         ocrPage;
     if (needsOcr && ocr != null) {
       log.event('pdf',
           'page $pageNumber: OCR fallback (tamil heuristic triggered)');
-      ocrPage = await _ocrPage(ocr, page,
-          pageText: fullText, languageHint: brokenLatin ? 'ta' : null);
+      ocrPage = await ocrPage(ocr, page,
+          pageText: fullText,
+          languageHint:
+              (brokenLatin || (forceOcr && tamilishPage)) ? 'ta' : null);
     }
     final ocrText = ocrPage?.text;
     final ocrBoxes = ocrPage?.boxes ?? const <OcrWordBox>[];
@@ -120,16 +128,20 @@ class PdfWordService {
       pageNumber: pageNumber,
       words: words,
       pageSize: Size(page.width, page.height),
+      usedOcr: usingOcr,
     );
   }
 
-  /// Renders [page] and OCRs it. Returns recognized text or null.
+  /// Renders [page] and OCRs it (Tesseract `tam`, offline). Returns the
+  /// recognized text plus per-word boxes and the render size, or null.
+  /// Public so the reader's OCR preview can show one page's result
+  /// before it is fed to TTS.
   ///
   /// [pageText] is the page's existing text layer; it tells [OcrService] which
   /// offline language to use (Tamil vs an unbundled script).
   static Future<
       ({String text, List<OcrWordBox> boxes, int imageWidth, int imageHeight})?>
-      _ocrPage(
+      ocrPage(
     OcrService ocr,
     PdfPage page, {
     String pageText = '',

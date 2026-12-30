@@ -48,6 +48,8 @@
   "noTextLayerBanner": "இந்த PDF இல் தேர்ந்தெடுக்கக்கூடிய உரை அடுக்கு இல்லை (ஸ்கேன் செய்யப்பட்டதாக இருக்கலாம்). OCR இன்னும் கிடைக்கவில்லை.",
   "extractingTextPage": "உரை பிரித்தெடுக்கப்படுகிறது… {current} / {total} பக்கம்",
   "chooseVoiceTitle": "ஒரு குரலைத் தேர்ந்தெடுக்கவும்",
+  "ocrPreviewTitle": "OCR முன்னோட்டம்",
+  "ocrPreviewExtracted": "பிரித்தெடுக்கப்பட்ட உரை (ஒப்பீட்டுக்கு)",
   "allVoicesTitle": "எல்லா குரல்களும்",
   "currentCloudVoice": "Cloud குரல்: {name}",
   "@currentCloudVoice": {

@@ -57,6 +57,7 @@ class SettingsController extends ChangeNotifier {
   static const String _themeModeKey = 'theme_mode';
   static const String _neuralVoiceSidsKey = 'neural_voice_sids';
   static const String _safeReaderKey = 'safe_reader';
+  static const String _forceTamilOcrKey = 'force_tamil_ocr';
   static const String _pronunciationsKey = 'pronunciation_dictionary';
   static const int _maxRecentLanguages = 8;
 
@@ -115,6 +116,20 @@ class SettingsController extends ChangeNotifier {
 
   bool get useSafeReader => _safeReader;
 
+  bool _forceTamilOcr = false;
+
+  /// OCR every Tamil-looking PDF page with Tesseract instead of trusting
+  /// the (possibly broken) text layer. For legacy-font Tamil books.
+  bool get forceTamilOcr => _forceTamilOcr;
+
+  Future<void> setForceTamilOcr(bool value) async {
+    if (_forceTamilOcr == value) return;
+    _forceTamilOcr = value;
+    final prefs = _prefs;
+    if (prefs != null) await prefs.setBool(_forceTamilOcrKey, value);
+    notifyListeners();
+  }
+
   Future<void> setUseSafeReader(bool value) async {
     if (_safeReader == value) return;
     _safeReader = value;
@@ -128,6 +143,7 @@ class SettingsController extends ChangeNotifier {
     _prefs = prefs;
 
     _safeReader = prefs.getBool(_safeReaderKey) ?? false;
+    _forceTamilOcr = prefs.getBool(_forceTamilOcrKey) ?? false;
 
     _appLocale = prefs.getString(_appLocaleKey) ?? '';
     final storedTheme = prefs.getString(_themeModeKey);

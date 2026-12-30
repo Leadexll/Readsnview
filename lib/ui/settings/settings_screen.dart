@@ -52,6 +52,14 @@ class SettingsScreen extends StatelessWidget {
             value: settings.useSafeReader,
             onChanged: (v) => settings.setUseSafeReader(v),
           ),
+          SwitchListTile(
+            title: const Text('Force OCR for Tamil PDFs'),
+            subtitle: const Text(
+                'Ignore the PDF text layer and OCR every Tamil page '
+                '(slower; for books that read as gibberish)'),
+            value: settings.forceTamilOcr,
+            onChanged: (v) => settings.setForceTamilOcr(v),
+          ),
           ListTile(
             leading: const Icon(Icons.record_voice_over_outlined),
             title: Text(l10n.phoneVoicesTile),

@@ -162,8 +162,12 @@ class _ReaderScreenState extends State<ReaderScreen>
     final byPage = <int, List<WordToken>>{};
     var sentenceIndex = 0;
     var globalIndex = 0;
-    // OCR for broken-Tamil PDF pages (offline Tesseract only).
+    // OCR for broken-Tamil PDF pages (offline Tesseract only). Book-level
+    // latch: once one page of this book needed OCR (same legacy font
+    // throughout), force OCR for every remaining Tamil page instead of
+    // re-deciding heuristics per page. The setting forces it from page 1.
     final ocr = OcrService();
+    var forceOcrForBook = context.read<SettingsController>().forceTamilOcr;
     for (var pageNum = 1; pageNum <= document.pages.length; pageNum++) {
       final pageWords = await PdfWordService.extractPage(
         document: document,
@@ -171,7 +175,9 @@ class _ReaderScreenState extends State<ReaderScreen>
         startIndex: globalIndex,
         startSentenceIndex: sentenceIndex,
         ocr: ocr,
+        forceOcr: forceOcrForBook,
       );
+      if (pageWords.usedOcr) forceOcrForBook = true;
       byPage[pageNum] = pageWords.words;
       all.addAll(pageWords.words);
       if (pageWords.words.isNotEmpty) {
@@ -185,6 +191,8 @@ class _ReaderScreenState extends State<ReaderScreen>
       // e.g. slow on-device OCR pages — are still processing.
       if (pageWords.words.isNotEmpty) {
         _reader.setWords(List<WordToken>.of(all), Map.of(byPage));
+        // Keep the view on the reading position as new pages publish.
+        _scrollToCurrentWord();
       }
       // Yield to UI every few pages.
       if (pageNum % 3 == 0) {
@@ -427,6 +435,78 @@ class _ReaderScreenState extends State<ReaderScreen>
     }
   }
 
+  /// Runs Tesseract OCR on the current page and shows the result next to
+  /// the extracted text layer, so a broken extraction can be compared
+  /// before the OCR text is fed to TTS. Also logged for the debug log.
+  Future<void> _showOcrPreview() async {
+    final document = _reader.document;
+    if (document == null || document.pages.isEmpty) return;
+    final pageNum = (_reader.currentWord?.pageNumber ?? _reader.currentPage)
+        .clamp(1, document.pages.length)
+        .toInt();
+    final page = document.pages[pageNum - 1];
+    final extracted = (_reader.wordsByPage[pageNum] ?? const <WordToken>[])
+        .map((w) => w.text)
+        .join(' ');
+    final future = PdfWordService.ocrPage(
+      OcrService(),
+      page,
+      pageText: extracted,
+      languageHint: 'ta',
+    );
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        final l10n = ctx.l10n;
+        return AlertDialog(
+          title: Text('${l10n.ocrPreviewTitle} · page $pageNum'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: FutureBuilder<
+                ({String text, List<OcrWordBox> boxes, int imageWidth, int imageHeight})?>(
+              future: future,
+              builder: (ctx, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return Text('${snapshot.error}');
+                }
+                final result = snapshot.data;
+                return SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(l10n.ocrPreviewTitle,
+                          style: Theme.of(ctx).textTheme.titleSmall),
+                      const SizedBox(height: Spacing.xs),
+                      SelectableText(
+                          result != null && result.text.isNotEmpty
+                              ? result.text
+                              : '—'),
+                      const Divider(height: Spacing.lg),
+                      Text(l10n.ocrPreviewExtracted,
+                          style: Theme.of(ctx).textTheme.titleSmall),
+                      const SizedBox(height: Spacing.xs),
+                      SelectableText(extracted.isEmpty ? '—' : extracted),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(l10n.welcomeClose),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   void _jumpToCurrent() {
     setState(() => _follow = true);
     if (widget.book.format.isPdf) {
@@ -655,6 +735,12 @@ class _ReaderScreenState extends State<ReaderScreen>
               title: Text(widget.book.title,
                   maxLines: 1, overflow: TextOverflow.ellipsis),
               actions: [
+                if (widget.book.format.isPdf)
+                  IconButton(
+                    icon: const Icon(Icons.document_scanner_outlined),
+                    tooltip: l10n.ocrPreviewTitle,
+                    onPressed: _showOcrPreview,
+                  ),
                 if (_reader.currentWord != null)
                   IconButton(
                     icon: Icon(_follow
@@ -689,10 +775,11 @@ class _ReaderScreenState extends State<ReaderScreen>
                 panEnabled: true,
                 scaleEnabled: true,
                 sizeDelegateProvider: _sizeDelegate,
-                onInteractionStart: (details) {
-                  // Panning or pinch-zooming suspends the auto-follow.
-                  if (_follow) setState(() => _follow = false);
-                },
+                // NOTE: no onInteractionStart follow-disable. Interactions
+                // include plain taps (word seek, hold-to-seek), which used
+                // to silently kill auto-follow for the whole session and
+                // strand the view on the opening page. Follow now stays
+                // on until the user toggles it off with the target button.
                 onGeneralTap: (viewerContext, controller, tap) {
                   switch (tap.type) {
                     case PdfViewerGeneralTapType.tap:

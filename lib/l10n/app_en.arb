@@ -63,6 +63,8 @@
   "extractingTextPage": "Extracting text… page {current} of {total}",
   "@extractingTextPage": {"placeholders": {"current": {"type": "int"}, "total": {"type": "int"}}},
   "chooseVoiceTitle": "Choose a voice",
+  "ocrPreviewTitle": "OCR preview",
+  "ocrPreviewExtracted": "Extracted text (layer, for comparison)",
   "allVoicesTitle": "All voices",
   "currentCloudVoice": "Cloud voice: {name}",
   "@currentCloudVoice": {
