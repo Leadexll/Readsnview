@@ -46,5 +46,26 @@ void main() {
     test('bundles only the Tamil model offline', () {
       expect(OcrService.bundledOfflineLanguages, <String>['tam']);
     });
+
+    test('parses hOCR word boxes in reading order', () {
+      const hocr = '''
+<html><body>
+<span class='ocr_line' title='bbox 10 10 400 40'>
+<span class='ocrx_word' id='word_1_1' title='bbox 10 12 90 38; x_wconf 92'>வணக்கம்</span>
+<span class='ocrx_word' id='word_1_2' title='bbox 100 12 180 38; x_wconf 88'>உலகம்</span>
+<span class='ocrx_word' id='word_1_3' title='bbox 190 12 260 38; x_wconf 70'>test&amp;co</span>
+<span class='ocrx_word' id='word_1_4'>nobbox</span>
+</span>
+</body></html>''';
+      final boxes = OcrService.parseHocrWords(hocr);
+      expect(boxes.length, 3); // bbox-less span skipped
+      expect(boxes[0].text, 'வணக்கம்');
+      expect(boxes[0].x0, 10);
+      expect(boxes[0].y0, 12);
+      expect(boxes[0].x1, 90);
+      expect(boxes[0].y1, 38);
+      expect(boxes[1].text, 'உலகம்');
+      expect(boxes[2].text, 'test&co');
+    });
   });
 }

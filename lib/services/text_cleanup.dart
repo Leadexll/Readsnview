@@ -152,7 +152,20 @@ class TamilTextHeuristics {
         suspicious++;
       }
     }
-    return suspicious >= 3;
+    if (suspicious >= 3) return true;
+    // Stray Latin-1 chars *inside* Tamil words (e.g. "தமிழ்Ä") are the
+    // signature case even when there are only one or two of them.
+    var mixedWords = 0;
+    for (final m in RegExp(r'\S+').allMatches(text)) {
+      var hasTamil = false;
+      var hasLatin1 = false;
+      for (final r in m.group(0)!.runes) {
+        if (r >= 0x0B80 && r <= 0x0BFF) hasTamil = true;
+        if (r >= 0xC0 && r <= 0xFF && r != 0xD7 && r != 0xF7) hasLatin1 = true;
+      }
+      if (hasTamil && hasLatin1) mixedWords++;
+    }
+    return mixedWords >= 2;
   }
 
   /// Detects Tamil pages whose text layer was extracted through a legacy

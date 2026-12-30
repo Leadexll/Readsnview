@@ -55,13 +55,16 @@ class PdfWordService {
     final needsOcr = textLayerEmpty ||
         TamilTextDiagnostics.needsOcr(fullText) ||
         brokenLatin;
-    String? ocrText;
+    ({String text, List<OcrWordBox> boxes, int imageWidth, int imageHeight})?
+        ocrPage;
     if (needsOcr && ocr != null) {
       log.event('pdf',
           'page $pageNumber: OCR fallback (tamil heuristic triggered)');
-      ocrText = await _ocrPage(ocr, page,
+      ocrPage = await _ocrPage(ocr, page,
           pageText: fullText, languageHint: brokenLatin ? 'ta' : null);
     }
+    final ocrText = ocrPage?.text;
+    final ocrBoxes = ocrPage?.boxes ?? const <OcrWordBox>[];
 
     if (textLayerEmpty && (ocrText == null || ocrText.isEmpty)) {
       return PageWords(
@@ -76,18 +79,25 @@ class PdfWordService {
     var globalIndex = startIndex;
 
     final usingOcr = ocrText != null && ocrText.isNotEmpty;
-    final source = usingOcr ? ocrText : fullText;
+    final source = usingOcr ? ocrText! : fullText;
     final regex = RegExp(r'\S+');
+    // OCR source text is the hOCR words joined in order, so token i maps
+    // to wordBoxes[i]. Convert those image-pixel boxes to PDF coords for
+    // highlighting; fall back to Rect.zero when boxes are unavailable.
+    var ocrBoxIndex = 0;
     for (final match in regex.allMatches(source)) {
       final start = match.start;
       final end = match.end; // exclusive
       final text = TextCleanup.nfc(match.group(0)!);
-      // OCR text has no character geometry in this PDF page, so words from OCR
-      // get zero bounds (no per-word highlight). Only the text layer words map
-      // onto rendered page positions.
-      final rect = usingOcr
-          ? Rect.zero
-          : _boundsForRange(pageText, start, end);
+      final Rect? rect;
+      if (usingOcr) {
+        rect = (ocrPage != null && ocrBoxIndex < ocrBoxes.length)
+            ? _ocrBoxToPdfRect(
+                ocrBoxes[ocrBoxIndex++], page, ocrPage.imageWidth, ocrPage.imageHeight)
+            : Rect.zero;
+      } else {
+        rect = _boundsForRange(pageText, start, end);
+      }
       if (rect == null) continue;
       words.add(WordToken(
         index: globalIndex++,
@@ -117,7 +127,9 @@ class PdfWordService {
   ///
   /// [pageText] is the page's existing text layer; it tells [OcrService] which
   /// offline language to use (Tamil vs an unbundled script).
-  static Future<String?> _ocrPage(
+  static Future<
+      ({String text, List<OcrWordBox> boxes, int imageWidth, int imageHeight})?>
+      _ocrPage(
     OcrService ocr,
     PdfPage page, {
     String pageText = '',
@@ -143,8 +155,13 @@ class PdfWordService {
         );
         if (result.isSuccessful) {
           log.event('pdf',
-              'page ${page.pageNumber}: OCR text=${result.text.length}c (${result.engine})');
-          return result.text;
+              'page ${page.pageNumber}: OCR text=${result.text.length}c (${result.engine}) boxes=${result.wordBoxes.length}');
+          return (
+            text: result.text,
+            boxes: result.wordBoxes,
+            imageWidth: image.width,
+            imageHeight: image.height,
+          );
         }
       } finally {
         image.dispose();
@@ -153,6 +170,26 @@ class PdfWordService {
       await log.error('pdf OCR failed: $e');
     }
     return null;
+  }
+
+  /// Converts a Tesseract hOCR word box (image pixels, top-left origin)
+  /// into the stored PDF-coordinate rect convention (origin bottom-left,
+  /// `top` field = pdfBottom — see [_pdfRectToRect]).
+  static Rect _ocrBoxToPdfRect(
+    OcrWordBox box,
+    PdfPage page,
+    int imageWidth,
+    int imageHeight,
+  ) {
+    if (imageWidth <= 0 || imageHeight <= 0) return Rect.zero;
+    final sx = page.width / imageWidth;
+    final sy = page.height / imageHeight;
+    return Rect.fromLTRB(
+      box.x0 * sx,
+      page.height - box.y1 * sy, // stored top = pdfBottom
+      box.x1 * sx,
+      page.height - box.y0 * sy, // stored bottom = pdfTop
+    );
   }
 
   static bool _endsSentence(String word) {

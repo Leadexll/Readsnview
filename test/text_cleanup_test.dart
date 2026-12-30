@@ -98,6 +98,18 @@ void main() {
       expect(TamilTextHeuristics.needsOcr(clean), isFalse);
     });
 
+    test('stray Latin-1 inside Tamil words -> OCR (even just two)', () {
+      // ß/Ö/Ò-class mojibake embedded *within* Tamil words.
+      const mixedWords =
+          'வணக்கம் உலகம் இது ஒரு சோதனை தமிழ்Ä வணக்கம்Ö நன்றி உரை.';
+      expect(TamilTextHeuristics.hasBrokenMixedEncoding(mixedWords), isTrue);
+      expect(TamilTextHeuristics.needsOcr(mixedWords), isTrue);
+
+      // A word starting with a (lone) vowel sign is extraction damage.
+      const wordInitialSign = 'வணக்கம் உலகம் \u0BC6ந்த உரை சோதனை தமிழ் பேசுகிறேன்.';
+      expect(TamilTextHeuristics.needsOcr(wordInitialSign), isTrue);
+    });
+
     test('normal English is not mistaken for broken Latin', () {
       const english =
           'The quick brown fox jumps over the lazy dog near the river '

@@ -9,11 +9,36 @@ import 'package:tesseract_ocr/tesseract_ocr.dart';
 import '../core/debug_log.dart';
 import 'text_cleanup.dart';
 
+/// One OCR-recognized word with its bounding box in image pixels
+/// (origin top-left, x right, y down), as reported by Tesseract hOCR.
+class OcrWordBox {
+  const OcrWordBox({
+    required this.text,
+    required this.x0,
+    required this.y0,
+    required this.x1,
+    required this.y1,
+  });
+
+  final String text;
+  final int x0;
+  final int y0;
+  final int x1;
+  final int y1;
+}
+
 /// Result of an OCR attempt for one page.
 class OcrResult {
-  const OcrResult({required this.text, required this.engine, this.confidence});
+  const OcrResult({
+    required this.text,
+    required this.engine,
+    this.confidence,
+    this.wordBoxes = const [],
+  });
 
   /// The recognized text (cleaned), or empty when nothing was found.
+  /// When [wordBoxes] is non-empty this is the boxes' text joined with
+  /// single spaces, so token i aligns with wordBoxes[i].
   final String text;
 
   /// Which engine produced the result: 'tesseract' or 'none'.
@@ -21,6 +46,10 @@ class OcrResult {
 
   /// Optional recognition confidence (0..1) where the engine provides it.
   final double? confidence;
+
+  /// Per-word boxes from Tesseract hOCR (empty on the plain-text path).
+  /// Used to highlight the spoken word on the rendered page image.
+  final List<OcrWordBox> wordBoxes;
 
   bool get isSuccessful => text.isNotEmpty;
 }
@@ -156,6 +185,48 @@ class OcrService {
     return TamilTextHeuristics.countTamilLetters(ocrText) >= _tamilConfident;
   }
 
+  /// Parses Tesseract hOCR into word boxes, in reading order.
+  ///
+  /// Extracts every `<span class='ocrx_word' title='bbox x0 y0 x1 y1; …'>`
+  /// element: the bbox (image pixels, top-left origin) plus the word text
+  /// (HTML entities unescaped). Spans without a bbox are skipped.
+  @visibleForTesting
+  static List<OcrWordBox> parseHocrWords(String hocr) {
+    final boxes = <OcrWordBox>[];
+    final spanRe = RegExp(
+      r"""<span[^>]*class=['"]ocrx_word['"][^>]*>([^<]*)</span>""",
+    );
+    final bboxRe = RegExp(r'bbox\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)');
+    for (final m in spanRe.allMatches(hocr)) {
+      final bbox = bboxRe.firstMatch(m.group(0)!);
+      if (bbox == null) continue;
+      final text = _unescapeHtml(m.group(1)!).trim();
+      if (text.isEmpty) continue;
+      boxes.add(OcrWordBox(
+        text: text,
+        x0: int.parse(bbox.group(1)!),
+        y0: int.parse(bbox.group(2)!),
+        x1: int.parse(bbox.group(3)!),
+        y1: int.parse(bbox.group(4)!),
+      ));
+    }
+    return boxes;
+  }
+
+  static String _unescapeHtml(String s) {
+    return s
+        .replaceAllMapped(RegExp(r'&#(\d+);'), (m) {
+          final code = int.tryParse(m.group(1)!);
+          return code == null ? m.group(0)! : String.fromCharCode(code);
+        })
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&apos;', "'")
+        .replaceAll('&#39;', "'")
+        .replaceAll('&amp;', '&');
+  }
+
   /// Runs on-device Tesseract with the bundled [language] model.
   ///
   /// The plugin takes an image *path*, so the encoded bytes are written to a
@@ -173,6 +244,35 @@ class OcrService {
         '${dir.path}/readsnview_ocr_${DateTime.now().millisecondsSinceEpoch}.png',
       );
       await file.writeAsBytes(imageBytes);
+
+      // Prefer hOCR: it carries per-word bounding boxes, which the PDF
+      // reader needs to highlight the spoken word on OCR'd pages. The
+      // plugin's Dart API only exposes plain text, but its Android side
+      // handles an 'extractHocr' method on the same channel (same args).
+      try {
+        final hocr = await const MethodChannel('tesseract_ocr')
+            .invokeMethod<String>('extractHocr', <String, Object?>{
+          'imagePath': file.path,
+          'tessData': tessDataPath,
+          'language': language,
+          'engine': 'tesseract',
+          'options': <String, dynamic>{
+            TesseractConfig.pageSegMode: PageSegmentationMode.auto,
+            TesseractConfig.preserveInterwordSpaces: '1',
+          },
+        });
+        final boxes = hocr == null ? const <OcrWordBox>[] : parseHocrWords(hocr);
+        if (boxes.isNotEmpty) {
+          // Join without phrase-level cleanup so token i stays aligned
+          // with wordBoxes[i]; NFC only.
+          final joined = TextCleanup.nfc(boxes.map((b) => b.text).join(' '));
+          await log.event('ocr',
+              'tesseract[$language] hOCR recognized=${joined.length}c words=${boxes.length}');
+          return OcrResult(text: joined, engine: 'tesseract', wordBoxes: boxes);
+        }
+      } catch (e) {
+        await log.event('ocr', 'hOCR path failed, falling back to text: $e');
+      }
 
       final raw = await TesseractOcr.extractText(
         file.path,
