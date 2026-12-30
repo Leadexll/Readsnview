@@ -16,21 +16,28 @@ jobs:
       # use. Fails the build if a release asset is missing.
       - name: Bundle neural voices (Joe + Tamil Rasa) into APK assets
         run: |
-          set -e
-          bundle() {
-            url=$1; dir=$2
+          set -ex
+          fetch_voice() {
+            url="$1"
+            dir="$2"
+            rm -rf /tmp/voice-src
             mkdir -p /tmp/voice-src "$dir"
-            curl -fsSL -o /tmp/voice.tar.bz2 "$url"
+            curl --retry 3 --retry-delay 5 -fsSL -o /tmp/voice.tar.bz2 "$url"
+            ls -lh /tmp/voice.tar.bz2
             tar -xjf /tmp/voice.tar.bz2 -C /tmp/voice-src
-            find /tmp/voice-src -name 'model.onnx' -exec cp {} "$dir/model.onnx" \;
-            find /tmp/voice-src -name 'tokens.txt' -exec cp {} "$dir/tokens.txt" \;
-            rm -rf /tmp/voice-src/* /tmp/voice.tar.bz2
+            model_path="$(find /tmp/voice-src -name model.onnx -type f | head -n 1)"
+            tokens_path="$(find /tmp/voice-src -name tokens.txt -type f | head -n 1)"
+            echo "model: $model_path tokens: $tokens_path"
+            test -n "$model_path"
+            test -n "$tokens_path"
+            cp "$model_path" "$dir/model.onnx"
+            cp "$tokens_path" "$dir/tokens.txt"
             test -s "$dir/model.onnx"
             test -s "$dir/tokens.txt"
             ls -lh "$dir"
           }
-          bundle "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-joe-medium-int8.tar.bz2" assets/bundled/en_us_joe
-          bundle "https://github.com/Leadexll/Readsnview/releases/download/tts-voices/vits-piper-ta_IN-rasa_female-medium.tar.bz2" assets/bundled/ta_in_rasa
+          fetch_voice "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-joe-medium-int8.tar.bz2" "assets/bundled/en_us_joe"
+          fetch_voice "https://github.com/Leadexll/Readsnview/releases/download/tts-voices/vits-piper-ta_IN-rasa_female-medium.tar.bz2" "assets/bundled/ta_in_rasa"
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter build apk --release
