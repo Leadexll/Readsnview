@@ -80,6 +80,24 @@ void main() {
       expect(TamilTextHeuristics.looksLikeBrokenLatinEncoding(broken), isTrue);
     });
 
+    test('mixed Tamil + Latin-1 mojibake extraction -> OCR', () {
+      // Real-world legacy-font Tamil PDF: base letters extract as Tamil,
+      // vowel signs/conjuncts as Latin-1 chars (Ā, Ý, Ä, Ÿ…).
+      const mixed =
+          'பங்சதை வர்தகம், Āயமுன்றோறும், xவாகÝய, மனித வள '
+          'மேம்பாடு உள்ளிட்ட துறைகளில் பல புகழ்பெற்ற நூல்களை '
+          'எழுதியவர் சோம. வள்ளியப்பன். துறை சார்ந்த Äனுபவம் '
+          'மற்றும் Ÿபயிற்சி பெற்றவர். Āயமுன்றோறும் Äனுபவம் Ÿபயிற்சி.';
+      expect(TamilTextHeuristics.countTamilLetters(mixed),
+          greaterThanOrEqualTo(10));
+      expect(TamilTextHeuristics.hasBrokenMixedEncoding(mixed), isTrue);
+      expect(TamilTextHeuristics.needsOcr(mixed), isTrue);
+      // Clean Tamil/English text has no Latin-1 supplement letters.
+      const clean = 'வணக்கம் உலகம் இது ஒரு சோதனை உரை நான் தமிழ் பேசுகிறேன்.';
+      expect(TamilTextHeuristics.hasBrokenMixedEncoding(clean), isFalse);
+      expect(TamilTextHeuristics.needsOcr(clean), isFalse);
+    });
+
     test('normal English is not mistaken for broken Latin', () {
       const english =
           'The quick brown fox jumps over the lazy dog near the river '

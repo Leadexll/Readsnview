@@ -129,9 +129,30 @@ class TamilTextHeuristics {
   static bool needsOcr(String text) {
     if (text.isEmpty) return false;
     final tamil = countTamilLetters(text);
-    if (tamil < 3) return false; // Not clearly Tamil.
+    if (tamil < 3) return looksLikeBrokenLatinEncoding(text);
     if (hasLoneVowelSign(text)) return true;
-    return hasFewTamilLetters(text, minimum: 10);
+    if (hasFewTamilLetters(text, minimum: 10)) return true;
+    return hasBrokenMixedEncoding(text);
+  }
+
+  /// Detects partially-broken extraction: many Tamil letters, but vowel
+  /// signs / conjunct glyphs were mapped onto Latin-1 supplement
+  /// characters (Ā, Ä, Ÿ, …) or emitted as isolated combining marks
+  /// (U+25CC dotted circle) — typical of legacy Tamil PDF fonts with a
+  /// partial ToUnicode map. The page *looks* fine rendered, but the
+  /// extracted text reads aloud as gibberish, so OCR it instead.
+  /// Normal Tamil/English text contains no Latin-1 supplement letters.
+  static bool hasBrokenMixedEncoding(String text) {
+    if (countTamilLetters(text) < 3) return false;
+    var suspicious = 0;
+    for (final r in text.runes) {
+      if (r >= 0xC0 && r <= 0xFF && r != 0xD7 && r != 0xF7) {
+        suspicious++;
+      } else if (r == 0x25CC) {
+        suspicious++;
+      }
+    }
+    return suspicious >= 3;
   }
 
   /// Detects Tamil pages whose text layer was extracted through a legacy
