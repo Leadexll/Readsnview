@@ -62,17 +62,17 @@ class PdfWordService {
         brokenLatin ||
         (forceOcr && tamilishPage);
     ({String text, List<OcrWordBox> boxes, int imageWidth, int imageHeight})?
-        ocrPage;
+        ocrResult;
     if (needsOcr && ocr != null) {
       log.event('pdf',
           'page $pageNumber: OCR fallback (tamil heuristic triggered)');
-      ocrPage = await ocrPage(ocr, page,
+      ocrResult = await ocrPage(ocr, page,
           pageText: fullText,
           languageHint:
               (brokenLatin || (forceOcr && tamilishPage)) ? 'ta' : null);
     }
-    final ocrText = ocrPage?.text;
-    final ocrBoxes = ocrPage?.boxes ?? const <OcrWordBox>[];
+    final ocrText = ocrResult?.text;
+    final ocrBoxes = ocrResult?.boxes ?? const <OcrWordBox>[];
 
     if (textLayerEmpty && (ocrText == null || ocrText.isEmpty)) {
       return PageWords(
@@ -99,9 +99,9 @@ class PdfWordService {
       final text = TextCleanup.nfc(match.group(0)!);
       final Rect? rect;
       if (usingOcr) {
-        rect = (ocrPage != null && ocrBoxIndex < ocrBoxes.length)
+        rect = (ocrResult != null && ocrBoxIndex < ocrBoxes.length)
             ? _ocrBoxToPdfRect(
-                ocrBoxes[ocrBoxIndex++], page, ocrPage.imageWidth, ocrPage.imageHeight)
+                ocrBoxes[ocrBoxIndex++], page, ocrResult.imageWidth, ocrResult.imageHeight)
             : Rect.zero;
       } else {
         rect = _boundsForRange(pageText, start, end);
