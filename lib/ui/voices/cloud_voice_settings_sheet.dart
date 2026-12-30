@@ -37,7 +37,25 @@ class _CloudVoiceSettingsSheet extends StatefulWidget {
 }
 
 class _CloudVoiceSettingsSheetState extends State<_CloudVoiceSettingsSheet> {
-  static final RegExp _keyPattern = RegExp(r'^AIza[0-9A-Za-z\-_]{20,}$');
+  // Standard API keys ("AIza…", ~39 chars) are what Cloud Text-to-Speech
+  // accepts. Since 2026-05-28 Google AI Studio only issues authorization
+  // keys ("AQ…"), which Google restricts to the Gemini API — pasting one
+  // here is therefore common, so accept the format syntactically, let the
+  // Test call against Google be the judge, and warn the user (see
+  // [_authKeyWarning]) instead of rejecting it with a misleading message.
+  static final RegExp _keyPattern =
+      RegExp(r'^(AIza[0-9A-Za-z\-_]{20,}|AQ\.?[0-9A-Za-z\-_]{20,})$');
+
+  static bool _isAuthorizationKey(String key) => key.startsWith('AQ');
+
+  static const String _authKeyWarning =
+      'This looks like a Google AI Studio authorization (AQ) key. '
+      'Authorization keys are restricted to the Gemini API and may be '
+      'rejected by Cloud Text-to-Speech. For Cloud TTS, create a standard '
+      'API key in the Google Cloud Console (APIs → Credentials → Create '
+      'API key, restrict it to Cloud Text-to-Speech, and do not bind a '
+      'service account) — it starts with "AIza…". Use Test API key to '
+      'verify this key.';
 
   late final TextEditingController _googleKeyController;
   bool _obscureKey = true;
@@ -57,7 +75,9 @@ class _CloudVoiceSettingsSheetState extends State<_CloudVoiceSettingsSheet> {
     final settings = context.read<CloudVoiceSettings>();
     _googleKeyController = TextEditingController(
       text: settings.googleApiKey ?? '',
-    );
+    )..addListener(() {
+        if (mounted) setState(() {});
+      });
   }
 
   @override
@@ -76,9 +96,11 @@ class _CloudVoiceSettingsSheetState extends State<_CloudVoiceSettingsSheet> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            "That doesn't look like a valid Google API key — "
-            'it should start with "AIza…" and be ~39 chars. '
-            'Please paste the key again.',
+            "That doesn't look like a Google API key — a standard key "
+            'starts with "AIza…" (~39 chars); Google AI Studio now issues '
+            '"AQ…" authorization keys instead (Gemini API only). For Cloud '
+            'Text-to-Speech, create a standard key in the Google Cloud '
+            'Console. Please paste the key again.',
           ),
         ),
       );
@@ -144,7 +166,8 @@ class _CloudVoiceSettingsSheetState extends State<_CloudVoiceSettingsSheet> {
       setState(() {
         _testOk = false;
         _testResult =
-            'Enter a valid key first — it should start with "AIza…".';
+            'Enter a valid key first — a standard key starts with "AIza…"; '
+            'AI Studio "AQ…" keys are for the Gemini API and may fail here.';
       });
       return;
     }
@@ -230,6 +253,17 @@ class _CloudVoiceSettingsSheetState extends State<_CloudVoiceSettingsSheet> {
                       ),
                     ),
                   ),
+                  if (_isAuthorizationKey(
+                      _sanitizeKey(_googleKeyController.text)))
+                    Padding(
+                      padding: const EdgeInsets.only(top: Spacing.sm),
+                      child: Text(
+                        _authKeyWarning,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: scheme.error,
+                            ),
+                      ),
+                    ),
                   const SizedBox(height: Spacing.sm),
                   FilledButton(
                     onPressed: _isSaving ? null : _saveGoogleKey,
