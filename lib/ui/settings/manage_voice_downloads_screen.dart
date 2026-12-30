@@ -73,6 +73,8 @@ class ManageVoiceDownloadsScreen extends StatelessWidget {
         return l10n.neuralVoiceEnglishUkCori;
       case 'neuralVoiceEnglishUkAlan':
         return l10n.neuralVoiceEnglishUkAlan;
+      case 'neuralVoiceTamil':
+        return l10n.neuralVoiceTamil;
       default:
         return spec.id;
     }

@@ -1,15 +1,19 @@
-ReadsnView bundles offline neural voices. The app works fully offline; the
-weights are shipped inside the APK (fetched at build time, not at runtime).
+ReadsnView's offline neural voices are NOT shipped inside the APK. Each
+voice is downloaded once, on first use, from its upstream release, and then
+works fully offline from the app's storage.
 
-English - Kokoro 82M (int8)
-  Source : https://github.com/k2-fsa/sherpa-onnx (tts-models/kokoro-int8-en-v0_19)
-  Model  : Kokoro-82M by hexgrad
-  License: Apache License 2.0
-  Voices : am_michael (en-US male), bm_george (en-GB male)
+English - Piper voices (ryan, northern_english_male, amy, lessac, joe,
+alba, cori, alan)
+  Source : https://github.com/k2-fsa/sherpa-onnx (tts-models release,
+           pre-converted vits-piper-*.tar.bz2 packages)
+  License: each upstream Piper model retains its own license; those
+           packages are distributed under the terms stated upstream.
 
 Tamil - Piper ta_IN-rasa_female-medium
-  Source : https://huggingface.co/tinisoft/piper-ta_IN-rasa_female-medium
-  Dataset: Rasa Tamil speech corpus
+  Source : https://huggingface.co/tinisoft/piper-ta_IN-rasa_female-medium,
+           converted to a sherpa-onnx package and hosted in this
+           repository's `tts-voices` GitHub release
+  Dataset: Rasa Tamil speech corpus (AI4Bharat)
   License: Creative Commons Attribution 4.0 (CC-BY-4.0)
   Voice  : single female Tamil speaker, 22.05 kHz
 

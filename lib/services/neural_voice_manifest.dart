@@ -97,6 +97,15 @@ const List<NeuralVoiceSpec> neuralVoiceManifest = <NeuralVoiceSpec>[
         'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-alan-medium-int8.tar.bz2',
     size: 21103831,
   ),
+  NeuralVoiceSpec(
+    id: 'ta-in-rasa',
+    language: 'ta',
+    labelKey: 'neuralVoiceTamil',
+    piperVoice: 'ta',
+    url:
+        'https://github.com/Leadexll/Readsnview/releases/download/tts-voices/vits-piper-ta_IN-rasa_female-medium.tar.bz2',
+    size: 59927064,
+  ),
 ];
 
 NeuralVoiceSpec? neuralVoiceById(String id) {

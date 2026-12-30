@@ -158,7 +158,6 @@
   },
   "cloudVoiceOption": "Google Cloud voice (BYOK)",
   "cloudVoiceOptionSubtitle": "Add your Google API key, then choose a cloud voice",
-  "tamilOfflineVoiceComingSoon": "Tamil offline voice: coming soon. Use Google Cloud TTS for Tamil meanwhile.",
   "cloudVoiceSectionTitle": "Cloud voices",
   "cloudVoiceSectionSubtitle": "Higher quality, requires API key",
   "cloudVoiceBundledSectionTitle": "Offline voices (download once)",

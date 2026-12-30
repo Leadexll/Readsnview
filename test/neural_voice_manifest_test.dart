@@ -3,7 +3,7 @@ import 'package:readsnview/services/neural_voice_manifest.dart';
 
 void main() {
   group('neuralVoiceManifest', () {
-    test('has 8 English US and UK voices with pinned files', () {
+    test('has 8 English US and UK voices plus Tamil with pinned files', () {
       final ids = neuralVoiceManifest.map((s) => s.id).toSet();
       expect(
         ids,
@@ -16,16 +16,33 @@ void main() {
           'en-gb-alba',
           'en-gb-cori',
           'en-gb-alan',
+          'ta-in-rasa',
         ]),
       );
-      expect(ids.length, 8);
+      expect(ids.length, 9);
       for (final spec in neuralVoiceManifest) {
-        expect(spec.language, 'en');
-        expect(spec.url, startsWith('https://github.com/k2-fsa/sherpa-onnx/'));
         expect(spec.size, greaterThan(0));
         expect(spec.piperVoice, isNotEmpty);
         expect(spec.labelKey, isNotEmpty);
       }
+      for (final spec
+          in neuralVoiceManifest.where((s) => s.language == 'en')) {
+        expect(spec.url, startsWith('https://github.com/k2-fsa/sherpa-onnx/'));
+      }
+    });
+
+    test('tamil voice uses ta espeak and pinned release asset', () {
+      final tamil =
+          neuralVoiceManifest.firstWhere((s) => s.language == 'ta');
+      expect(tamil.id, 'ta-in-rasa');
+      expect(tamil.piperVoice, 'ta');
+      expect(tamil.labelKey, 'neuralVoiceTamil');
+      expect(
+        tamil.url,
+        'https://github.com/Leadexll/Readsnview/releases/download/'
+        'tts-voices/vits-piper-ta_IN-rasa_female-medium.tar.bz2',
+      );
+      expect(tamil.size, 59927064);
     });
 
     test('english voices have correct piper voice', () {

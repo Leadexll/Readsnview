@@ -87,7 +87,6 @@
   "installVoiceDialogBody": "ReadsnView Google Text-to-Speech குரல்களைப் பயன்படுத்துகிறது. Android அமைப்புகளில் {language} குரல் தரவை நிறுவி, பின்னர் திரும்பி வந்து பட்டியலைப் புதுப்பிக்கவும்.",
   "cloudVoiceOption": "Google Cloud குரல் (BYOK)",
   "cloudVoiceOptionSubtitle": "உங்கள் Google API key-ஐ சேர்த்து, பின்னர் ஒரு cloud குரலைத் தேர்ந்தெடுக்கவும்",
-  "tamilOfflineVoiceComingSoon": "தமிழ் ஆஃப்லைன் குரல்: விரைவில் வருகிறது. இதற்கிடையில் தமிழுக்கு Google Cloud TTS-ஐப் பயன்படுத்தவும்.",
   "cloudVoiceSectionTitle": "Cloud குரல்கள்",
   "cloudVoiceSectionSubtitle": "அதிக தரம், API key தேவை",
   "cloudVoiceBundledSectionTitle": "ஆஃப்லைன் குரல்கள் (ஒருமுறை பதிவிறக்கவும்)",
