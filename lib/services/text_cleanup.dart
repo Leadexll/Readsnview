@@ -159,7 +159,7 @@ class TamilTextHeuristics {
         suspicious++;
       }
     }
-    if (suspicious >= 3) return true;
+    if (suspicious >= 1) return true;
     var mixedWords = 0;
     for (final m in RegExp(r'\S+').allMatches(text)) {
       var hasTamil = false;
@@ -170,7 +170,7 @@ class TamilTextHeuristics {
       }
       if (hasTamil && hasLatin) mixedWords++;
     }
-    return mixedWords >= 2;
+    return mixedWords >= 1;
   }
 
   /// Detects Tamil pages whose text layer was extracted through a legacy
