@@ -157,7 +157,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     }
   }
 
-  Future<void> _extractAllWords(PdfDocument document) async {
+  Future<void> _extractAllWords(PdfDocument document, {bool forceOcrOverride = false}) async {
     final all = <WordToken>[];
     final byPage = <int, List<WordToken>>{};
     var sentenceIndex = 0;
@@ -167,7 +167,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     // throughout), force OCR for every remaining Tamil page instead of
     // re-deciding heuristics per page. The setting forces it from page 1.
     final ocr = OcrService();
-    var forceOcrForBook = context.read<SettingsController>().forceTamilOcr;
+    var forceOcrForBook = forceOcrOverride || context.read<SettingsController>().forceTamilOcr;
     var ocrPages = 0;
     var textLayerPages = 0;
     for (var pageNum = 1; pageNum <= document.pages.length; pageNum++) {
@@ -448,6 +448,64 @@ class _ReaderScreenState extends State<ReaderScreen>
     }
   }
 
+  Future<void> _reloadWithForcedOcr() async {
+    final document = _reader.document;
+    if (document == null) return;
+    await log.event('reader', 'manual reload with forced OCR');
+    final tts = context.read<TtsService>();
+    await tts.stop();
+    final startWord = _reader.currentWordIndex;
+    _reader.setWords(const [], const {});
+    setState(() {
+      _loadingText = true;
+      _loadingPage = 0;
+      _loadingTotalPages = document.pages.length;
+      _textError = null;
+      _noTextLayer = false;
+    });
+    try {
+      await _extractAllWords(document, forceOcrOverride: true);
+      if (!mounted) return;
+      setState(() => _loadingText = false);
+      if (_reader.words.isEmpty) {
+        setState(() => _noTextLayer = true);
+        return;
+      }
+      final clamped = startWord.clamp(0, _reader.words.length - 1);
+      tts.load(
+        words: _reader.words,
+        startWordIndex: clamped,
+        bookTitle: widget.book.title,
+      );
+      tts.onWordChanged = (index) {
+        _reader.setCurrentWordIndex(index, notify: true);
+        _saveProgress(index);
+        _scrollToCurrentWord();
+      };
+      tts.onFinished = () {
+        _saveProgress(_reader.currentWordIndex);
+      };
+      tts.onPlaybackError = (message) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(message)),
+        );
+      };
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Reloaded this book with OCR.')),
+        );
+      }
+    } catch (e) {
+      await log.error('reader reload OCR failed: $e');
+      if (!mounted) return;
+      setState(() {
+        _loadingText = false;
+        _textError = '$e';
+      });
+    }
+  }
+
   /// Runs Tesseract OCR on the current page and shows the result next to
   /// the extracted text layer, so a broken extraction can be compared
   /// before the OCR text is fed to TTS. Also logged for the debug log.
@@ -510,6 +568,13 @@ class _ReaderScreenState extends State<ReaderScreen>
             ),
           ),
           actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                _reloadWithForcedOcr();
+              },
+              child: const Text('Reload with OCR'),
+            ),
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
               child: Text(l10n.welcomeClose),

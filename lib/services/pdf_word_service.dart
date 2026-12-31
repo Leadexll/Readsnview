@@ -54,22 +54,28 @@ class PdfWordService {
     final brokenLatin =
         TamilTextHeuristics.looksLikeBrokenLatinEncoding(fullText);
     // Force-OCR (per-book latch or the Force OCR setting): OCR every
-    // Tamil-looking page of this book instead of trusting its text layer.
+    // page of this book instead of trusting its text layer. The user
+    // asked for "force OCR for this book" when the text layer is broken
+    // legacy-font mojibake, so when forced we do not gate on heuristics.
     final tamilishPage =
         TamilTextHeuristics.countTamilLetters(fullText) >= 1 || brokenLatin;
-    final needsOcr = textLayerEmpty ||
+    final needsOcr = forceOcr ||
+        textLayerEmpty ||
         TamilTextDiagnostics.needsOcr(fullText) ||
-        brokenLatin ||
-        (forceOcr && tamilishPage);
+        brokenLatin;
     ({String text, List<OcrWordBox> boxes, int imageWidth, int imageHeight})?
         ocrResult;
     if (needsOcr && ocr != null) {
-      log.event('pdf',
-          'page $pageNumber: OCR fallback (tamil heuristic triggered)');
+      final reason = forceOcr
+          ? 'forced'
+          : (textLayerEmpty ? 'empty-text-layer' : 'heuristic');
+      log.event('pdf', 'page $pageNumber: OCR ($reason)');
       ocrResult = await ocrPage(ocr, page,
           pageText: fullText,
+          // Forced/heuristic Tamil OCR: always tell the OCR service to use
+          // the bundled Tamil model.
           languageHint:
-              (brokenLatin || (forceOcr && tamilishPage)) ? 'ta' : null);
+              (forceOcr || brokenLatin || tamilishPage) ? 'ta' : null);
     }
     final ocrText = ocrResult?.text;
     final ocrBoxes = ocrResult?.boxes ?? const <OcrWordBox>[];

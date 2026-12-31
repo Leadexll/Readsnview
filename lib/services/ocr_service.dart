@@ -182,7 +182,10 @@ class OcrService {
     if (TamilTextHeuristics.countTamilLetters(pageText) >= _tamilConfident) {
       return true;
     }
-    return TamilTextHeuristics.countTamilLetters(ocrText) >= _tamilConfident;
+    // Unconfirmed script (broken/empty text layer): accept when OCR
+    // actually produced Tamil. >=1 is enough (a short title/heading) and
+    // English-noise from the Tamil model contains no Tamil codepoints.
+    return TamilTextHeuristics.countTamilLetters(ocrText) >= 1;
   }
 
   /// Parses Tesseract hOCR into word boxes, in reading order.
